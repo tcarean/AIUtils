@@ -12,6 +12,7 @@ Actualizează hărțile acestui repo incremental, nu de la zero.
 Hărțile sunt personale și nu stau în repo, ci cu un folder mai sus, în `<arch>` = `<părintele repo-ului>/.arch/<nume-repo>`.
 
 - Află repo-ul cu `git rev-parse --path-format=absolute --git-common-dir`: e folderul care conține `.git`-ul afișat. Exemplu: `D:/work/billing-api/.git` → `<arch>` = `D:/work/.arch/billing-api`. Nu te lua după folderul curent: poate fi un subfolder sau un worktree.
+- Dacă rezultatul nu se termină în `/.git` (într-un submodul, de exemplu), oprește-te și spune-mi: regula ar da un folder greșit.
 - Folosește calea absolută. La salvare, creează folderul dacă nu există.
 - Scrie doar în `<arch>`. În repo nu crea și nu modifica niciun fișier.
 - Dacă accesul la `<arch>` e refuzat, oprește-te și spune-mi. Nu salva în altă parte.

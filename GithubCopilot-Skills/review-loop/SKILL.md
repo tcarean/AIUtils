@@ -14,18 +14,18 @@ Sunt textul scris de utilizator după comanda `/review-loop`. Recunoaște fiecar
 - **Modelul** care face review: `opus`, `sonnet`, `haiku`, `fable` sau un model OpenAI, scris într-un cuvânt care începe cu `gpt-`: cu versiune (`gpt-6.2-sol`) sau doar familia (`gpt-sol`). Implicit `opus`, orice model ar rula sesiunea asta.
 - **Effortul** lui: `low`, `medium`, `high`, `xhigh` sau `max`. Implicit `high`.
 - **Rundele**, un număr de la 1 în sus: câte review-uri se fac cel mult, cu tot cu primul. Implicit `2`.
-- **`raport`**: o singură rundă și doar raportul, fără nicio modificare.
+- **`raport`**: o singură rundă și doar raportul. Nu modifici și nu comiți nimic, nici o implementare neterminată sau necomisă din conversația asta: review-ul vede doar ce e deja comis, iar restul mi-l spui.
 - **`plan=<cale>`**: planul după care s-a lucrat. Implicit, cel implementat în conversația asta, dacă există.
 - **`baza=<branch>`**: implicit, cea din plan. Fără plan, dintre `develop`, `main` și `master` (locale sau de pe `origin`), cea pentru care `git rev-list --count <branch>..HEAD` dă numărul cel mai mic.
 
-Dacă în conversația asta e o implementare neterminată, termin-o întâi. Spune într-un rând ce ai înțeles: model, effort, runde, bază, plan.
+Dacă în conversația asta e o implementare neterminată, termin-o întâi (cu `raport`, nu). Spune într-un rând ce ai înțeles: model, effort, runde, bază, plan.
 
 ## 2. Ce se compară
 
 Review-ul compară commituri:
 
 - `B0` = `git merge-base <bază> HEAD`; `T0` = `git rev-parse HEAD`.
-- Dacă ai în conversația asta o implementare necomisă, comite-o întâi, cu toate testele verzi. Orice altă modificare necomisă e a mea: nu o atinge și spune-mi că nu intră în review.
+- Dacă ai în conversația asta o implementare necomisă, comite-o întâi, cu toate testele verzi (cu `raport`, nu). Orice altă modificare necomisă e a mea: nu o atinge și spune-mi că nu intră în review.
 - Dacă `git diff --stat <B0> <T0>` e gol, spune-mi și oprește-te.
 - Cât ține bucla, doar adaugi commituri: fără amend, rebase sau reset.
 

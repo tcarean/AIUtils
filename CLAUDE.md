@@ -2,7 +2,7 @@
 
 Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: six
 skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/refresh-harta`), the
-personal rules loaded in every session (`copilot-instructions.md`), two Git hooks (`git-hooks/`) and
+personal rules loaded in every session (`copilot-instructions.md`), three Git hooks (`git-hooks/`) and
 the guide, `README.md`. `Notes/` holds a Git cheat sheet.
 
 ## Copilot skills: what was decided and why
@@ -21,7 +21,11 @@ why each step has its model. This file keeps the reasons that the skills themsel
 - **The folder is found with `git rev-parse --path-format=absolute --git-common-dir`.** A session
   can run in a subfolder, where `..` is wrong, or in a worktree, where `--show-toplevel` is wrong
   too. The map then looks missing and the model pays to explore again. `git worktree list` was
-  rejected because in a submodule it returns a path inside the parent repo's `.git/modules`.
+  rejected because in a submodule it returns a path inside the parent repo's `.git/modules`; the
+  review of 2026-12-27 showed that the chosen command returns the same path there.
+- **In a submodule the skills stop.** There `.arch/` would land inside the parent repo, so the rule
+  is to stop when the command's output does not end in `/.git`. Maps for a submodule were not asked
+  for.
 - **Refused access stops the skill.** Otherwise the model may treat the map as missing, or save it
   in the repo after all.
 - **Approval prompts are the price of a folder outside the workspace.** Copilot asks separately for
@@ -35,6 +39,9 @@ why each step has its model. This file keeps the reasons that the skills themsel
   planning context, and the owner checks a map before a plan is built on it. It stops before opening
   code files, so the session that waits for the map holds almost nothing. It finds a zone's map by
   the `Area:` line of the header, not by the file name.
+- **`/analiza` stops and asks in the same way**, as the owner decided on 2026-12-27: it too runs on
+  Opus. A new file that it saves gets the header of an area map, because `/planifica` and
+  `/refresh-harta` cannot use a file without one.
 - **Prompts give the absolute path of a plan, not `#file:`.** The docs offer **Add Context > Files**
   for files outside the workspace and do not say whether `#file:` reaches them. VS Code's Explorer
   does not show `.arch/` either, so `/harta` and `/planifica` end by giving the path.
@@ -68,11 +75,14 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
 - **They check every commit, the owner's too.** VS Code documents no variable that marks the agent's
   shells, and what is reported about `COPILOT_CLI` is contradictory. The owner's way around is the
   alias `git manual`. It does not start with `git commit`, so that approving that command does not
-  approve it, and the refusal messages do not mention it, so that an agent does not learn it there.
+  approve it, and the refusal messages name neither it nor the file that defines it, so that an
+  agent does not learn it there.
 - **Only `pre-commit` and `commit-msg`.** A `reference-transaction` hook would also stop a reset or a
   merge on `main`, but Git calls it 7 times for one commit and 75 times for a rebase of 3 commits: on
   the owner's computer a commit went from 0.5 s to 2-3 s. The branch and message checks add about
-  0.4 s. VS Code's approval prompts cover the rest.
+  0.4 s. VS Code's approval prompts cover the rest: Git runs no `pre-commit` for a merge commit, a
+  cherry-pick, a revert, a pull or `git am`, so section 2.1 of the guide makes each of them ask
+  every time.
 - **`guard-build` refuses a commit when the solution does not build**, as the owner asked. The path is
   `commit-guard.solution`, in `commit-guard.gitconfig`, so that a repo can override it with
   `git config`. The default, `C:/src/mysolutions.sln`, is a placeholder the owner chose; a missing file
@@ -84,6 +94,10 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   wanted an easy way to turn it off and on. They write to the global configuration, not to
   `commit-guard.gitconfig`, so a new copy of the files keeps the choice. The refusal messages do not
   mention them either.
+- **`guard-message` counts Claude as an AI**, also in the trailer that Claude Code adds: the owner
+  confirmed on 2026-12-27 that this is intended. It looks for the credit behind a `#` too, because
+  Git keeps such a line when the message comes from `-m`. `cursor` counts only in a trailer, since
+  "generated with cursor" may be about a database.
 - **Tests stay out of the hooks**: the rules already ask the agent to run them before a commit, and the
   owner asked only for the build.
 - **`chat.agentHost.copilot.includeCoAuthoredBy` is the co-author switch in VS Code**, `true` by
@@ -127,5 +141,14 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   `/implementeaza` and `/review-loop` (above all, whether the `task` tool starts the reviewer on the
   model and effort asked for). Not tested at all: an approval saved for the whole folder, and whether
   the organization's policy allows saved approvals.
+- The repairs that followed the review of 2026-12-27 were tested on the same day. The hooks, with 32
+  checks on throwaway repos: branch names in another case, AI credits in trailers and behind a `#`,
+  the refusal texts, and that `git am` on `main` is not stopped. With Claude Sonnet subagents:
+  `/harta` wrote in `.arch/` from a subfolder of a worktree and stopped in a submodule; `/analiza`
+  with no map asked before it opened a code file and gave its new file the header. Not tested:
+  `/review-loop raport` over an unfinished implementation, and the other two map skills in a
+  submodule.
+- Known limit, left as it is: when the message comes from `-m`, a line behind a `#` stays in the
+  commit but does not count for the 140 characters.
 - Known limit, left as it is: for an area map, `/refresh-harta` runs git only on the paths in the
   header, so a file moved elsewhere shows up as deleted and the skill does not say to look for it.

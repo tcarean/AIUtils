@@ -43,13 +43,17 @@ Totul stă în profilul meu de Windows. În repo-uri nu ajunge nimic, deci coleg
     "git merge": false,
     "git rebase": false,
     "git reset": false,
+    "git pull": false,
+    "git cherry-pick": false,
+    "git revert": false,
+    "git am": false,
     "/\\bcommit\\b.*\\s(-[a-z]*n[a-z]*|--no-v[a-z]*)\\b/": { "approve": false, "matchCommandLine": true }
 }
 ```
 
 - **Prima linie e cea mai importantă.** Implicit e `true`: Copilot îi cere agentului să pună `Co-authored-by: Copilot` în fiecare commit. Se aplică sesiunilor pornite după schimbare.
 - A doua linie e pentru commiturile făcute din interfața VS Code. E deja `off` implicit, dar o scriu explicit, ca o actualizare să n-o pornească (s-a întâmplat în primăvara lui 2026).
-- **Aprobările:** cu `true` comanda rulează fără să mă întrebe, cu `false` mă întreabă mereu, chiar dacă am apăsat cândva „Always allow”. Ultima regulă prinde `git commit --no-verify`. În locul comenzilor `dotnet` pun build-ul și testele proiectului meu.
+- **Aprobările:** cu `true` comanda rulează fără să mă întrebe, cu `false` mă întreabă mereu, chiar dacă am apăsat cândva „Always allow”. Cu `false` sunt comenzile care schimbă un branch fără să treacă prin hookurile din 2.3. Ultima regulă prinde `git commit --no-verify`. În locul comenzilor `dotnet` pun build-ul și testele proiectului meu.
 - Dacă am deja cheia `chat.tools.terminal.autoApprove`, adaug liniile în ea, nu o scriu a doua oară.
 - `git switch` rămâne cu aprobare: apare o dată pe task și văd numele branchului.
 - Modul de permisiuni rămâne **Manual**, cel implicit. **Allow all** sare peste întrebări ([documentația VS Code](https://code.visualstudio.com/docs/agents/run/approvals)).
@@ -172,7 +176,7 @@ git config hook.guard-message.enabled false
 git config --global --unset-all "includeIf.gitdir/i:D:/work/.path"
 ```
 
-**Ce nu verifică hookurile:** dacă testele sunt verzi și ce se întâmplă pe `main` fără commit (`git reset`, un merge fast-forward). Testele le urmăresc în raportul agentului și la review. Pentru celelalte VS Code îmi cere aprobarea (2.1).
+**Ce nu verifică hookurile:** dacă testele sunt verzi și ce ajunge pe un branch altfel decât prin `git commit`: `git merge` (și când face un merge commit), `git pull`, `git cherry-pick`, `git revert`, `git am`, `git rebase` și `git reset`. La ele Git nu rulează `pre-commit`, iar la `cherry-pick` și `revert` nici `commit-msg`, deci nici mesajul adus așa nu e verificat. Testele le urmăresc în raportul agentului și la review. Pentru celelalte VS Code îmi cere aprobarea de fiecare dată (2.1).
 
 ### 2.4 Verificare
 
@@ -201,6 +205,7 @@ D:/work/
 - Skill-urile găsesc singure folderul și îl creează la prima salvare. În repo nu scriu nimic, deci nu mai e nevoie de `.gitignore` sau `.git/info/exclude`.
 - Fiecare repo are subfolderul lui, cu numele folderului în care e clonat. Dacă redenumesc sau mut clona, fac la fel și cu subfolderul.
 - Worktree-urile unui repo folosesc aceleași hărți, cele ale checkout-ului principal.
+- Într-un submodul skill-urile cu hărți se opresc și îmi spun: folderul calculat ar ajunge în repo-ul părinte. Acolo lucrez pe o clonă separată a submodulului.
 - `git clean -fdx` în repo nu atinge hărțile.
 - `.arch/` e în afara workspace-ului, deci agentul nu-l găsește singur. Skill-urile știu unde e; în prompturile fără skill scriu calea absolută.
 - Nu modific `.github/copilot-instructions.md` sau alte fișiere comune.
@@ -209,20 +214,6 @@ D:/work/
 
 - `billing-api` de acolo e subfolderul din `.arch/`, nu repo-ul. Aprobarea acoperă toate hărțile lui, cu tot cu `plans/`, și o dau o dată pentru fiecare repo.
 - Variantele cu numele unui fișier (**Always Allow Edits to ARCHITECTURE.md**) sunt valabile doar pentru fișierul acela.
-
-### 2.6 Mutarea hărților care sunt deja în repo
-
-O fac o singură dată pentru fiecare repo, ca să nu plătesc regenerarea lor. În PowerShell, din rădăcina repo-ului:
-
-```powershell
-$dest = "..\.arch\$(Split-Path -Leaf $PWD)"
-if (Test-Path $dest) { "Nu mut nimic: $dest e deja acolo." } else {
-    New-Item -ItemType Directory -Force ..\.arch | Out-Null
-    Move-Item .arch $dest
-}
-```
-
-Apoi șterg linia `.arch/` din `.git/info/exclude` (sau din `.gitignore`, dacă am pus-o acolo).
 
 ---
 
@@ -285,6 +276,26 @@ Patru întrebări:
 
 ## 5. Fluxul de lucru
 
+### De la hartă la cod: ce trece de la o comandă la alta
+
+Nimic nu trece prin conversație. Fiecare pas lasă un fișier în `.arch/<repo>/`, iar pasul următor îl citește. De aceea fiecare pas are sesiunea lui, cu modelul potrivit.
+
+| Pas | Comanda | Model · effort | Sesiune | Ce citește | Ce lasă în urmă |
+|---|---|---|---|---|---|
+| 1 | `/harta` | Sonnet · Medium | nouă | codul, pe sărite | `ARCHITECTURE.md`, harta de ansamblu |
+| 2 | `/harta <zonă>`, pe un proiect mare | Sonnet · Medium | nouă | harta de ansamblu și codul zonei | `<zonă>.md`, harta zonei |
+| 3 | `/analiza <flux>`, când merită | Opus · High | nouă, câte una pe subiect | hărțile zonei și codul fluxului | analiza completă, doar în chat; după ce confirm, ~30 de rânduri în harta zonei sau într-un fișier nou |
+| 4 | `/planifica <cerință>` | Opus · High | nouă | hărțile zonei, găsite după `Area:`, și codul atins de task | planul, în `plans/` |
+| 5 | `/implementeaza <plan> branch=<nume>` | Sonnet · Medium | nouă | planul și codul; hărțile nu | commituri pe branch și raportul |
+| 6 | `/review-loop` | subagent Opus · High | cea de implementare | diff-ul și planul | reparații comise și raportul |
+
+- **Pașii 1 și 2 îi fac o dată pe repo**, apoi îi țin la zi cu `/refresh-harta` (Sonnet · Medium). Pașii 4–6 îi fac la fiecare task.
+- **`/analiza` nu e un pas al fiecărui task.** E cea mai scumpă comandă, deci o folosesc în trei situații: prima dată pe un repo, pentru 1–3 subsisteme importante; înaintea unui task într-un flux complicat sau riscant (bani, concurență, retry-uri); când harta unui subsistem contrazice codul.
+- **Ce află `/analiza` ajunge la `/planifica` doar dacă confirm actualizarea de la sfârșit.** Altfel rămâne în chat și se pierde odată cu sesiunea. Întrebările despre analiză le pun în aceeași sesiune.
+- **`/planifica` primește doar rezumatul salvat**, nu analiza completă. Un detaliu care contează pentru task și nu a intrat în hartă îl scriu în cerință, la constrângeri.
+- **`/implementeaza` citește doar planul.** Invariantele și zonele riscante ajung la el prin punctul lor din plan. Un task mic, dat fără plan, nu vede nimic din hărți.
+- **Excepție de la „sesiune nouă”:** dacă taskul e chiar în fluxul pe care tocmai l-am analizat și sesiunea e încă scurtă, pot rula `/planifica` în sesiunea de analiză. Are atunci toată analiza în context și nu mai citește a doua oară aceleași fișiere. Pentru orice alt task, sesiune nouă: altfel plătesc analiza din nou la fiecare pas al planificării.
+
 ### Prima dată pe un repo nou
 
 1. **Sonnet · Medium**, sesiune nouă: `/harta`
@@ -303,14 +314,14 @@ Patru întrebări:
 6. Review-ul final pe diff și testarea finală le fac eu, după reparațiile din review-ul AI, pornind de la lista din raportul implementării.
 7. Push și PR: le fac eu.
 
-La review, în loc de `main` pun baza branchului. A doua comandă arată fișierele de teste existente care au fost modificate sau șterse; pentru fiecare trebuie să fie un motiv în raport.
+La review, în loc de `main` pun baza branchului. A doua comandă arată fișierele de teste existente care au fost modificate, redenumite sau șterse; pentru fiecare trebuie să fie un motiv în raport.
 
 ```powershell
 git diff main...HEAD
 ```
 
 ```powershell
-git diff --stat --diff-filter=MD main...HEAD -- "*Test*"
+git diff --stat --diff-filter=MDR main...HEAD -- "*Test*"
 ```
 
 ### Periodic
@@ -345,7 +356,9 @@ Tot ce scriu după comandă ajunge la skill ca input.
 /analiza cum trece o plată de la POST /payments până la scrierea în DB, inclusiv retry-urile și ce se întâmplă dacă providerul nu răspunde
 ```
 
-Pentru întrebări ulterioare în aceeași sesiune, răspunde scurt, cu `fișier:linie`.
+- Dacă subiectul nu are hartă, se oprește înainte să citească codul și mă întreabă, la fel ca `/planifica`: întâi `/harta`, într-o sesiune nouă cu Sonnet, sau mai departe doar cu codul.
+- Dacă salvează ce a aflat într-un fișier nou, îi pune antetul unei hărți de zonă, ca `/planifica` și `/refresh-harta` să-l poată folosi.
+- Pentru întrebări ulterioare în aceeași sesiune, răspunde scurt, cu `fișier:linie`.
 
 ### `/planifica`: Opus · High
 
