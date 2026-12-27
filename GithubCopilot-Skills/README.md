@@ -11,7 +11,7 @@ Ghid personal pentru lucrul cu GitHub Copilot (VS Code, harness Copilot) cu buge
 | Harta repo-ului | `/harta [zonă]` | Sonnet 5.5 | Medium | nouă |
 | Analiză în profunzime | `/analiza <flux/subsistem>` | Opus 5.5 | High | nouă, câte una pe subiect |
 | Planificare task | `/planifica <cerință>` | Opus 5.5 | High | nouă |
-| Implementare | prompt cu `#file:.arch/plans/...` | Sonnet 5.5 | Medium (default) | nouă |
+| Implementare | prompt cu calea planului | Sonnet 5.5 | Medium (default) | nouă |
 | Taskuri mecanice | prompt direct | Haiku 5.5 | Low | nouă |
 | Review manual | prompt cu diff + plan | Opus 5.5 | High (sau xhigh) | nouă |
 | Review critic (securitate, migrări, bani, concurență) | prompt cu diff + plan | Fable | High | nouă |
@@ -86,27 +86,48 @@ Structura:
 
 > De ce skills și nu prompt files: prompt files rulează doar în harness-ul Local, care e deprecated și va fi scos în februarie 2027.
 
-### 4.2 Folderul personal `.arch/` în fiecare repo
+### 4.2 Folderul personal `.arch/`, cu un folder mai sus de repo
 
 ```
-<repo>/.arch/
-├── ARCHITECTURE.md      # harta de ansamblu
-├── billing.md           # hărți de zonă (câte una pe zonă)
-├── payments.md
-└── plans/
-    └── reducere-procentuala.md   # planuri de implementare
+D:/work/
+├── billing-api/                 # repo-ul, neatins
+├── customer-portal/             # alt repo
+└── .arch/
+    ├── billing-api/
+    │   ├── ARCHITECTURE.md      # harta de ansamblu
+    │   ├── billing.md           # hărți de zonă (câte una pe zonă)
+    │   ├── payments.md
+    │   └── plans/
+    │       └── reducere-procentuala.md   # planuri de implementare
+    └── customer-portal/
+        └── ARCHITECTURE.md
 ```
 
-Adaug **o singură linie** în `<repo>/.git/info/exclude`:
-
-```
-.arch/
-```
-
-- `.git/info/exclude` funcționează ca `.gitignore`, dar e local și nu se comite.
-- **Atenție:** `git clean -fdx` șterge și fișierele ignorate. Țin o copie de backup a `.arch/`.
-- Căutarea din VS Code ignoră fișierele ignorate de git, așa că agentul nu găsește `.arch/` singur. Îl referesc explicit (`#file:.arch/...`); skill-urile fac deja asta.
+- Skill-urile găsesc singure folderul și îl creează la prima salvare. În repo nu scriu nimic, deci nu mai e nevoie de `.gitignore` sau `.git/info/exclude`.
+- Fiecare repo are subfolderul lui, cu numele folderului în care e clonat. Dacă redenumesc sau mut clona, fac la fel și cu subfolderul.
+- Worktree-urile unui repo folosesc aceleași hărți, cele ale checkout-ului principal.
+- `git clean -fdx` în repo nu atinge hărțile.
+- `.arch/` e în afara workspace-ului, deci agentul nu-l găsește singur. Skill-urile știu unde e; în prompturile fără skill scriu calea absolută.
 - Nu modific `.github/copilot-instructions.md` sau alte fișiere comune.
+
+**Permisiuni.** Pentru fișiere din afara workspace-ului Copilot cere aprobare, separat la citire și la scriere. Ca să nu mă întrebe mereu, aleg de prima dată variantele pentru folder: **Always Allow Reading Files in billing-api** și **Always Allow Edits in billing-api** ([documentația VS Code](https://code.visualstudio.com/docs/agents/run/approvals)).
+
+- `billing-api` de acolo e subfolderul din `.arch/`, nu repo-ul. Aprobarea acoperă toate hărțile lui, cu tot cu `plans/`, și o dau o dată pentru fiecare repo.
+- Variantele cu numele unui fișier (**Always Allow Edits to ARCHITECTURE.md**) sunt valabile doar pentru fișierul acela.
+
+### 4.3 Mutarea hărților care sunt deja în repo
+
+O fac o singură dată pentru fiecare repo, ca să nu plătesc regenerarea lor. În PowerShell, din rădăcina repo-ului:
+
+```powershell
+$dest = "..\.arch\$(Split-Path -Leaf $PWD)"
+if (Test-Path $dest) { "Nu mut nimic: $dest e deja acolo." } else {
+    New-Item -ItemType Directory -Force ..\.arch | Out-Null
+    Move-Item .arch $dest
+}
+```
+
+Apoi șterg linia `.arch/` din `.git/info/exclude` (sau din `.gitignore`, dacă am pus-o acolo).
 
 ---
 
@@ -122,7 +143,7 @@ Adaug **o singură linie** în `<repo>/.git/info/exclude`:
 
 ### Pentru fiecare task
 
-1. **Opus 5.5 · High**, sesiune nouă: `/planifica <cerință>` → plan salvat în `.arch/plans/<nume>.md`.
+1. **Opus 5.5 · High**, sesiune nouă: `/planifica <cerință>` → plan salvat în `.arch/<repo>/plans/<nume>.md`.
 2. Citesc planul și îl corectez dacă e nevoie.
 3. **Sonnet 5.5 · Medium**, sesiune nouă: implementare pe baza planului.
 4. **Opus 5.5 · High**, sesiune nouă: review pe diff față de plan.
@@ -148,8 +169,9 @@ Tot ce scriu după comandă ajunge la skill ca input.
 /harta src/billing și src/invoices. Mă interesează mai ales cum se generează facturile și legătura cu plățile. Ignoră exporturile PDF.
 ```
 
-- Fără argument: harta de ansamblu în `.arch/ARCHITECTURE.md` (max ~250 de rânduri).
-- Cu zonă: `.arch/<zonă>.md` (max ~150 de rânduri).
+- Fără argument: harta de ansamblu în `.arch/<repo>/ARCHITECTURE.md` (max ~250 de rânduri).
+- Cu zonă: `.arch/<repo>/<zonă>.md` (max ~150 de rânduri).
+- Harta e scrisă în engleză.
 - Dacă fișierul există deja, întreabă în loc să-l suprascrie.
 
 ### `/analiza`: Opus 5.5 · High
@@ -173,13 +195,15 @@ Lipesc textul cerinței, nu doar linkul: agentul probabil nu are acces la tracke
 ### Implementare: Sonnet 5.5 · Medium (fără skill)
 
 ```
-Implementează planul din #file:.arch/plans/reducere-procentuala.md. Respectă secțiunea „Ce NU intră în task”. La final rulează testele și lint-ul.
+Implementează planul din D:/work/.arch/billing-api/plans/reducere-procentuala.md. Respectă secțiunea „Ce NU intră în task”. La final rulează testele și lint-ul.
 ```
+
+Calea absolută o copiez din răspunsul de la `/planifica`. Pot și să atașez planul cu **Add Context** (`+`) > **Files**, care acceptă fișiere din afara workspace-ului.
 
 ### Review: Opus 5.5 · High (fără skill)
 
 ```
-Fă review la `git diff main...HEAD` față de cerința, invariantele și criteriile din #file:.arch/plans/reducere-procentuala.md. Nu modifica cod. Listează findings cu severitate (blocker/major/minor), fișier:linie și fix propus.
+Fă review la `git diff main...HEAD` față de cerința, invariantele și criteriile din D:/work/.arch/billing-api/plans/reducere-procentuala.md. Nu modifica cod. Listează findings cu severitate (blocker/major/minor), fișier:linie și fix propus.
 ```
 
 - Reviewer-ul primește **doar** diff-ul și planul, nu istoricul conversației de implementare. Așa rămâne independent.
@@ -210,7 +234,7 @@ Actualizează incremental, pe baza `git log` / `git diff` de la commit-ul din an
 
 ## 8. Cum țin hărțile corecte
 
-- Fiecare hartă are în antet `Verificat la commit: <hash> (<data>)`. Așa știu cât e de veche.
+- Fiecare hartă are în antet `Verified at commit: <hash> (<data>)`. Așa știu cât e de veche.
 - În hărți: **cale + simbol** (`src/payments/service.ts → PaymentService.capture`), **fără numere de linie**, care se strică la primul commit al unui coleg. În chat, numerele de linie sunt ok.
 - În hărți intră doar ce se schimbă rar: structură, fluxuri, invariante, convenții. Fără liste de endpoint-uri sau câmpuri.
 - Dacă codul contrazice harta, **codul are dreptate**. Skill-urile spun explicit unde apar contradicțiile.
@@ -233,8 +257,8 @@ Actualizează incremental, pe baza `git log` / `git diff` de la commit-ul din an
 | Problemă | Ce verific |
 |---|---|
 | `/harta` nu apare în meniul `/` | Folderul e în `~/.copilot/skills/` și se numește exact ca `name` din `SKILL.md`. Sesiunea folosește harness-ul Copilot. |
-| Agentul nu găsește `.arch/` | Îl referesc explicit: `#file:.arch/ARCHITECTURE.md`. |
-| `.arch/` a dispărut | Probabil `git clean -fdx`. Restaurez din backup. |
+| Agentul nu găsește hărțile | Subfolderul din `.arch/` se numește exact ca folderul repo-ului. În prompturile fără skill dau calea absolută, ex. `D:/work/.arch/billing-api/ARCHITECTURE.md`. |
+| Copilot cere mereu aprobare pentru `.arch/` | Probabil am aprobat fișierul, nu folderul. Aleg varianta pentru folder, separat la citire și la scriere (vezi 4.2). |
 | Harta contrazice codul | `/refresh-harta <fișier>` sau, pentru un subsistem, `/analiza`. |
 | Consum prea mare | Verific durata sesiunilor, modelul ales și effortul. Vezi secțiunea 9. |
 
@@ -244,3 +268,4 @@ Actualizează incremental, pe baza `git log` / `git diff` de la commit-ul din an
 
 - **Ce modele sunt permise** de policy-ul organizației (Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable).
 - **Ce nivele de effort apar** în model picker (low / medium / high / xhigh).
+- **Dacă pot salva aprobarea pentru `.arch/`** (Always Allow pe un folder din afara workspace-ului) sau o blochează policy-ul organizației.
