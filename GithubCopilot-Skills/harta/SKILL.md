@@ -1,7 +1,7 @@
 ---
 name: harta
 description: Construiește o hartă personală a repo-ului sau a unei zone din el, în folderul .arch/ de lângă repo. Se folosește doar când utilizatorul rulează explicit /harta.
-argument-hint: "[zonă opțională, ex. src/billing + ce te interesează] · Sonnet 5.5, medium"
+argument-hint: "[zonă opțională, ex. src/billing + ce te interesează] · Sonnet, medium"
 disable-model-invocation: true
 ---
 

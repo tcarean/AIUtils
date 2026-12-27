@@ -8,85 +8,131 @@ Ghid personal pentru lucrul cu GitHub Copilot (VS Code, harness Copilot) cu buge
 
 | Fază | Cum o rulezi | Model | Effort | Sesiune |
 |---|---|---|---|---|
-| Harta repo-ului | `/harta [zonă]` | Sonnet 5.5 | Medium | nouă |
-| Analiză în profunzime | `/analiza <flux/subsistem>` | Opus 5.5 | High | nouă, câte una pe subiect |
-| Planificare task | `/planifica <cerință>` | Opus 5.5 | High | nouă |
-| Implementare | prompt cu calea planului | Sonnet 5.5 | Medium (default) | nouă |
-| Taskuri mecanice | prompt direct | Haiku 5.5 | Low | nouă |
-| Review manual | prompt cu diff + plan | Opus 5.5 | High (sau xhigh) | nouă |
-| Review critic (securitate, migrări, bani, concurență) | prompt cu diff + plan | Fable | High | nouă |
-| Actualizare hartă | `/refresh-harta [fișier]` | Sonnet 5.5 | Medium | nouă |
+| Harta repo-ului | `/harta [zonă]` | Sonnet | Medium | nouă |
+| Analiză în profunzime | `/analiza <flux/subsistem>` | Opus | High | nouă, câte una pe subiect |
+| Planificare task | `/planifica <cerință>` | Opus | High | nouă |
+| Implementare | `/implementeaza <plan> branch=<nume>` | Sonnet | Medium (default) | nouă |
+| Taskuri mecanice | prompt direct | Haiku | Low | nouă |
+| Review și testare manuală | eu, pe diff | – | – | – |
+| Review AI, doar unde greșeala costă mult (securitate, migrări, bani, concurență) | `/review-loop`, eventual cu `fable` | cel care face review: Opus sau Fable | High | cea de implementare |
+| Actualizare hartă | `/refresh-harta [fișier]` | Sonnet | Medium | nouă |
 
-**Principiu:** modelul scump face partea scurtă și cu impact mare (plan, review). Modelul ieftin face partea lungă, care consumă mulți tokeni (implementarea).
+**Principiu:** modelul scump face partea scurtă și cu impact mare (planul). Modelul ieftin face partea lungă, care consumă mulți tokeni (implementarea). Review-ul și testarea manuală le fac eu, la fiecare task.
 
----
-
-## 2. De ce așa: unde se duc banii
-
-- Copilot taxează pe tokeni, convertiți în AI credits (1 credit = $0.01): input, output, cache read și cache write, la prețurile modelului.
-- La lucrul cu agenți, **cache read-ul domină volumul**: la fiecare pas agentul recitește tot contextul. Pe datele mele de acasă era 97.5% din tokeni și ~50% din cost.
-- **Thinking-ul se plătește ca output**, care e cea mai scumpă linie.
-- Prețuri în Copilot (per 1M tokeni: input / cache read / cache write / output):
-  - Fable 5: $10 / $1 / $12.50 / $50
-  - Opus 5.5: $4 / $0.20 / $5 / $20
-  - Sonnet 5.5: $2 / $0.10 / $2.50 / $10
-  - Haiku 5.5 (context > 100K): $0.50 / $0.05 / $0.625 / $2.50
-- Alegerea modelului reduce costul de cel mult ~2×. Restul economiei vine din **volum**: context mic și sesiuni scurte.
-- Review-ul pe diff e ieftin în valoare absolută (~$0.50–1 cu Opus), deci nu merită făcut cu un model mai slab.
+**Regulile de lucru ale agentului** (teste înaintea codului, commit doar pe verde, doar pe branchul ales de mine, mesaje scurte, fără AI ca autor) sunt în [copilot-instructions.md](copilot-instructions.md) și se aplică în orice sesiune, și fără skill.
 
 ---
 
-## 3. Cum aleg modelul pentru un task
+## 2. Instalare (o dată pe fiecare calculator)
 
-Patru întrebări:
+Totul stă în profilul meu de Windows. În repo-uri nu ajunge nimic, deci colegii nu văd și nu primesc nimic.
 
-1. Pot descrie schimbarea și locul unde se face în 1–2 propoziții?
-2. Există deja în cod un pattern de copiat?
-3. Pot verifica rapid că e corect (teste, build, o privire pe diff)?
-4. E o schimbare localizată, fără decizii de design și fără risc de securitate sau de date?
+### 2.1 Întâi setările VS Code
 
-| Răspunsuri „da” | Model |
-|---|---|
-| toate 4 | Haiku 5.5, effort low |
-| 2–3 | Sonnet 5.5 |
-| majoritatea „nu” (mai ales 1 și 4) | Opus 5.5, de obicei după un `/planifica` |
+`Ctrl+Shift+P` > **Preferences: Open User Settings (JSON)**, apoi adaug:
 
-**Regula pentru cazuri neclare:** încep cu modelul ieftin și trec la unul mai bun după **un singur** eșec. Dacă pe un anumit tip de task Sonnet eșuează în peste jumătate din cazuri, pentru tipul ăla folosesc direct Opus.
-
-**Effort:**
-- Default (adaptive): majoritatea taskurilor.
-- Low: taskuri mecanice.
-- High: planificare, review, debugging cu cauză neclară, decizii de arhitectură.
-- xhigh / max: rar; nu din reflex după un eșec. Întâi verific dacă agentului i-a lipsit context.
-
----
-
-## 4. Setup (o singură dată)
-
-### 4.1 Skills personale
-
-Skill-urile stau în folderul personal, deci nu modifică repo-ul și colegii nu le văd:
-
-- macOS / Linux: `~/.copilot/skills/`
-- Windows: `%USERPROFILE%\.copilot\skills\`
-
-Structura:
-
-```
-~/.copilot/skills/
-├── harta/SKILL.md
-├── analiza/SKILL.md
-├── planifica/SKILL.md
-└── refresh-harta/SKILL.md
+```json
+"chat.agentHost.copilot.includeCoAuthoredBy": false,
+"git.addAICoAuthor": "off",
+"chat.tools.terminal.autoApprove": {
+    "git add": true,
+    "git commit": true,
+    "dotnet build": true,
+    "dotnet test": true,
+    "git push": false,
+    "git merge": false,
+    "git rebase": false,
+    "git reset": false,
+    "/\\bcommit\\b.*\\s(-[a-z]*n[a-z]*|--no-v[a-z]*)\\b/": { "approve": false, "matchCommandLine": true }
+}
 ```
 
-- Numele folderului trebuie să fie identic cu câmpul `name` din `SKILL.md`.
-- Toate au `disable-model-invocation: true`: se încarcă doar când le chem cu `/`, deci nu consumă tokeni altfel.
-- Un skill nu își alege modelul. **Modelul și effortul le aleg din model picker înainte de comandă.** Hint-ul din chat (`… · Sonnet 5.5, medium`) îmi amintește ce să aleg.
+- **Prima linie e cea mai importantă.** Implicit e `true`: Copilot îi cere agentului să pună `Co-authored-by: Copilot` în fiecare commit. Se aplică sesiunilor pornite după schimbare.
+- A doua linie e pentru commiturile făcute din interfața VS Code. E deja `off` implicit, dar o scriu explicit, ca o actualizare să n-o pornească (s-a întâmplat în primăvara lui 2026).
+- **Aprobările:** cu `true` comanda rulează fără să mă întrebe, cu `false` mă întreabă mereu, chiar dacă am apăsat cândva „Always allow”. Ultima regulă prinde `git commit --no-verify`. În locul comenzilor `dotnet` pun build-ul și testele proiectului meu.
+- Dacă am deja cheia `chat.tools.terminal.autoApprove`, adaug liniile în ea, nu o scriu a doua oară.
+- `git switch` rămâne cu aprobare: apare o dată pe task și văd numele branchului.
+- Modul de permisiuni rămâne **Manual**, cel implicit. **Allow all** sare peste întrebări ([documentația VS Code](https://code.visualstudio.com/docs/agents/run/approvals)).
+
+### 2.2 Copierea fișierelor
+
+| Din folderul ăsta | Unde | La ce folosește |
+|---|---|---|
+| `copilot-instructions.md` | `%USERPROFILE%\.copilot\` | regulile de lucru, încărcate în orice sesiune |
+| `harta`, `analiza`, `planifica`, `implementeaza`, `review-loop`, `refresh-harta` (folderele întregi) | `%USERPROFILE%\.copilot\skills\` | comenzile `/` |
+| `git-hooks` (cele două fișiere din el) | `%USERPROFILE%\.copilot\git-hooks\` | verificarea commiturilor, după pasul 2.3 |
+
+În PowerShell, din folderul în care e acest README:
+
+```powershell
+$dst = "$env:USERPROFILE\.copilot"
+New-Item -ItemType Directory -Force "$dst\skills", "$dst\git-hooks" | Out-Null
+Copy-Item -Recurse -Force harta, analiza, planifica, implementeaza, review-loop, refresh-harta "$dst\skills"
+Copy-Item -Force git-hooks\* "$dst\git-hooks"
+Copy-Item -Force copilot-instructions.md $dst
+```
+
+- Comenzile suprascriu versiunile vechi, deci le rulez din nou după orice schimbare din folderul ăsta. Dacă am deja reguli proprii într-un `copilot-instructions.md` din `.copilot`, le mut întâi în cel de aici.
+- Numele folderului unui skill trebuie să fie identic cu câmpul `name` din `SKILL.md`.
+- Toate skill-urile au `disable-model-invocation: true`: se încarcă doar când le chem cu `/`, deci nu consumă tokeni altfel.
+- Un skill nu își alege modelul. **Modelul și effortul le aleg din model picker înainte de comandă.** Hint-ul din chat (`… · Sonnet, medium`) îmi amintește ce să aleg. În tot ghidul, un nume fără versiune înseamnă cea mai nouă versiune din model picker. Excepție: `/review-loop` cere singur modelul pentru subagentul care face review.
 
 > De ce skills și nu prompt files: prompt files rulează doar în harness-ul Local, care e deprecated și va fi scos în februarie 2027.
 
-### 4.2 Folderul personal `.arch/`, cu un folder mai sus de repo
+### 2.3 Hookurile Git, doar la mine
+
+De la versiunea [2.54](https://github.blog/open-source/git/highlights-from-git-2-54/), Git poate ține hookuri în configurația personală (`.gitconfig`). Ea nu ajunge niciodată într-un push, deci colegii nu le au. Hookurile repo-ului rulează mai departe, pe lângă ale mele.
+
+| Hook | Ce refuză |
+|---|---|
+| `pre-commit` | un commit pe `main`, `master`, `develop` sau `release/*` |
+| `commit-msg` | un mesaj peste 140 de caractere sau care trece un AI ca autor |
+
+**Activare**, pentru toate repo-urile dintr-un folder. În loc de `D:/work/` pun folderul meu, scris cu `/`, inclusiv la sfârșit:
+
+```powershell
+git config --global --add "includeIf.gitdir/i:D:/work/.path" "$env:USERPROFILE\.copilot\git-hooks\commit-guard.gitconfig"
+```
+
+Hookurile verifică orice commit din folderul ăla, și pe ale mele: Git nu poate ști sigur dacă a comis agentul sau eu.
+
+**Commit de mână, fără verificările mele:**
+
+```powershell
+git manual -m "Mesajul meu"
+```
+
+`git manual` vine odată cu hookurile și e un `git commit` obișnuit, cu toate opțiunile lui. Sare doar peste cele două verificări ale mele; hookurile repo-ului rulează. Dacă îl încearcă agentul, VS Code îmi cere aprobarea, pentru că nu e în lista din 2.1. Alte variante:
+
+- `git commit --no-verify` sare peste toate hookurile, și peste ale repo-ului.
+- Din interfața VS Code: pun `"git.allowNoVerifyCommit": true` în setări, apoi `Ctrl+Shift+P` > **Git: Commit (No Verify)**. Sare tot peste toate.
+
+**Oprire** într-un singur repo, din folderul lui:
+
+```powershell
+git config hook.guard-branch.enabled false
+```
+
+```powershell
+git config hook.guard-message.enabled false
+```
+
+**Oprire** peste tot, cu același folder ca la activare:
+
+```powershell
+git config --global --unset-all "includeIf.gitdir/i:D:/work/.path"
+```
+
+**Ce nu verifică hookurile:** dacă testele sunt verzi și ce se întâmplă pe `main` fără commit (`git reset`, un merge fast-forward). Testele le urmăresc în raportul agentului și la review. Pentru celelalte VS Code îmi cere aprobarea (2.1).
+
+### 2.4 Verificare
+
+1. `git --version` arată minimum 2.54. O versiune mai veche ignoră hookurile fără niciun mesaj.
+2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch`.
+3. Într-o sesiune Copilot nouă, `/` arată cele șase skills, iar la întrebarea „Ce reguli am pentru commituri?” agentul le știe.
+4. După primul commit al agentului, `git log -1 --format=%B` nu conține `Co-authored-by`.
+
+### 2.5 Folderul personal `.arch/`, cu un folder mai sus de repo
 
 ```
 D:/work/
@@ -115,7 +161,7 @@ D:/work/
 - `billing-api` de acolo e subfolderul din `.arch/`, nu repo-ul. Aprobarea acoperă toate hărțile lui, cu tot cu `plans/`, și o dau o dată pentru fiecare repo.
 - Variantele cu numele unui fișier (**Always Allow Edits to ARCHITECTURE.md**) sunt valabile doar pentru fișierul acela.
 
-### 4.3 Mutarea hărților care sunt deja în repo
+### 2.6 Mutarea hărților care sunt deja în repo
 
 O fac o singură dată pentru fiecare repo, ca să nu plătesc regenerarea lor. În PowerShell, din rădăcina repo-ului:
 
@@ -131,27 +177,79 @@ Apoi șterg linia `.arch/` din `.git/info/exclude` (sau din `.gitignore`, dacă 
 
 ---
 
+## 3. De ce așa: unde se duc banii
+
+- Copilot taxează pe tokeni, convertiți în AI credits (1 credit = $0.01): input, output, cache read și cache write, la prețurile modelului.
+- La lucrul cu agenți, **cache read-ul domină volumul**: la fiecare pas agentul recitește tot contextul. Pe datele mele de acasă era 97.5% din tokeni și ~50% din cost.
+- **Thinking-ul se plătește ca output**, care e cea mai scumpă linie.
+- Prețuri în Copilot (per 1M tokeni: input / cache read / cache write / output):
+  - Fable 5.2: $8 / $0.20 / $10 / $40
+  - Opus 5.6: $4 / $0.20 / $5 / $20
+  - Sonnet 5.6: $2 / $0.10 / $2.50 / $10
+  - Haiku 5.5 (context > 100K): $0.50 / $0.05 / $0.625 / $2.50
+- Alegerea modelului reduce costul de cel mult ~2×. Restul economiei vine din **volum**: context mic și sesiuni scurte.
+- O rundă de review pe diff e ieftină în valoare absolută (~$0.50–1 cu Opus), deci când o fac nu merită un model mai slab. Rundele se adună însă, cu tot cu reparațiile, de aceea review-ul AI nu e un pas la fiecare task.
+
+---
+
+## 4. Cum aleg modelul pentru un task
+
+Patru întrebări:
+
+1. Pot descrie schimbarea și locul unde se face în 1–2 propoziții?
+2. Există deja în cod un pattern de copiat?
+3. Pot verifica rapid că e corect (teste, build, o privire pe diff)?
+4. E o schimbare localizată, fără decizii de design și fără risc de securitate sau de date?
+
+| Răspunsuri „da” | Model |
+|---|---|
+| toate 4 | Haiku, effort low |
+| 2–3 | Sonnet |
+| majoritatea „nu” (mai ales 1 și 4) | Opus, de obicei după un `/planifica` |
+
+**Regula pentru cazuri neclare:** încep cu modelul ieftin și trec la unul mai bun după **un singur** eșec. Dacă pe un anumit tip de task Sonnet eșuează în peste jumătate din cazuri, pentru tipul ăla folosesc direct Opus.
+
+**Effort:**
+- Default (adaptive): majoritatea taskurilor.
+- Low: taskuri mecanice.
+- High: planificare, review, debugging cu cauză neclară, decizii de arhitectură.
+- xhigh / max: rar; nu din reflex după un eșec. Întâi verific dacă agentului i-a lipsit context.
+
+---
+
 ## 5. Fluxul de lucru
 
 ### Prima dată pe un repo nou
 
-1. **Sonnet 5.5 · Medium**, sesiune nouă: `/harta`
+1. **Sonnet · Medium**, sesiune nouă: `/harta`
 2. Verific 2–3 afirmații importante deschizând fișierele citate.
 3. Pe un proiect mare: `/harta <zonă>` pentru zonele în care lucrez efectiv.
-4. **Opus 5.5 · High**, sesiune nouă pentru fiecare subiect: `/analiza <flux>` pentru 1–3 subsisteme importante. Confirm actualizarea propusă pentru `.arch/`.
+4. **Opus · High**, sesiune nouă pentru fiecare subiect: `/analiza <flux>` pentru 1–3 subsisteme importante. Confirm actualizarea propusă pentru `.arch/`.
 5. Urmăresc singur cel puțin un flux concret prin cod, cu harta lângă mine. Rezumatul nu ține loc de înțelegere.
 
 ### Pentru fiecare task
 
-1. **Opus 5.5 · High**, sesiune nouă: `/planifica <cerință>` → plan salvat în `.arch/<repo>/plans/<nume>.md`.
-2. Citesc planul și îl corectez dacă e nevoie.
-3. **Sonnet 5.5 · Medium**, sesiune nouă: implementare pe baza planului.
-4. **Opus 5.5 · High**, sesiune nouă: review pe diff față de plan.
-5. Repar findings-urile blocker și major (Sonnet, în sesiunea de implementare sau în una nouă).
+1. **Opus · High**, sesiune nouă: `/planifica <cerință>` → plan salvat în `.arch/<repo>/plans/<nume>.md`. Dacă zona taskului nu are hartă, se oprește înainte să citească codul și mă întreabă. Dacă vreau harta, rulez comanda `/harta` pe care mi-o dă într-o sesiune nouă, cu Sonnet, verific harta și îi spun că e gata; planificarea continuă de unde a rămas.
+2. Citesc planul și îl corectez dacă e nevoie, mai ales criteriile, deciziile și testele existente pe care agentul are voie să le modifice.
+3. Aleg numele branchului: îl creez eu sau îl dau în comandă, ca să-l creeze agentul.
+4. **Sonnet · Medium**, sesiune nouă, în folderul repo-ului: `/implementeaza <calea planului> branch=<nume>`. Nu aleg **New Worktree**, pentru că sesiunea ar lucra pe alt branch, făcut de Copilot. Agentul comite singur, când toate testele sunt verzi.
+5. Doar unde greșeala costă mult: `/review-loop`, în aceeași sesiune.
+6. Review-ul meu pe diff și testarea manuală, pornind de la lista din raportul agentului.
+7. Push și PR: le fac eu.
+
+La review, în loc de `main` pun baza branchului. A doua comandă arată fișierele de teste existente care au fost modificate sau șterse; pentru fiecare trebuie să fie un motiv în raport.
+
+```powershell
+git diff main...HEAD
+```
+
+```powershell
+git diff --stat --diff-filter=MD main...HEAD -- "*Test*"
+```
 
 ### Periodic
 
-- **Sonnet 5.5 · Medium**: `/refresh-harta` o dată la ~2 săptămâni sau înainte de un task într-o zonă care s-a schimbat.
+- **Sonnet · Medium**: `/refresh-harta` o dată la ~2 săptămâni sau înainte de un task într-o zonă care s-a schimbat.
 
 ---
 
@@ -159,7 +257,7 @@ Apoi șterg linia `.arch/` din `.git/info/exclude` (sau din `.gitignore`, dacă 
 
 Tot ce scriu după comandă ajunge la skill ca input.
 
-### `/harta`: Sonnet 5.5 · Medium
+### `/harta`: Sonnet · Medium
 
 ```
 /harta
@@ -171,10 +269,11 @@ Tot ce scriu după comandă ajunge la skill ca input.
 
 - Fără argument: harta de ansamblu în `.arch/<repo>/ARCHITECTURE.md` (max ~250 de rânduri).
 - Cu zonă: `.arch/<repo>/<zonă>.md` (max ~150 de rânduri).
+- Pot avea oricâte hărți de zonă, fiecare în fișierul ei. Rândul `Area:` din antet spune ce căi acoperă, iar `/planifica` și `/analiza` citesc doar harta de ansamblu și pe cea a zonei lor.
 - Harta e scrisă în engleză.
 - Dacă fișierul există deja, întreabă în loc să-l suprascrie.
 
-### `/analiza`: Opus 5.5 · High
+### `/analiza`: Opus · High
 
 ```
 /analiza cum trece o plată de la POST /payments până la scrierea în DB, inclusiv retry-urile și ce se întâmplă dacă providerul nu răspunde
@@ -182,35 +281,55 @@ Tot ce scriu după comandă ajunge la skill ca input.
 
 Pentru întrebări ulterioare în aceeași sesiune, răspunde scurt, cu `fișier:linie`.
 
-### `/planifica`: Opus 5.5 · High
+### `/planifica`: Opus · High
 
 ```
 /planifica PROJ-1234: Adaugă reducere procentuală pe factură, aplicată înainte de TVA.
 Criterii: reducerea apare pe PDF și în API; între 0 și 50%; doar pentru clienții B2B.
 Constrângeri: fără migrare de DB dacă se poate.
+branch=feature/PROJ-1234-reducere baza=develop
 ```
 
-Lipesc textul cerinței, nu doar linkul: agentul probabil nu are acces la tracker.
+- Lipesc textul cerinței, nu doar linkul: agentul probabil nu are acces la tracker.
+- `branch=` și `baza=` sunt opționale; le pot da și la `/implementeaza`.
 
-### Implementare: Sonnet 5.5 · Medium (fără skill)
-
-```
-Implementează planul din D:/work/.arch/billing-api/plans/reducere-procentuala.md. Respectă secțiunea „Ce NU intră în task”. La final rulează testele și lint-ul.
-```
-
-Calea absolută o copiez din răspunsul de la `/planifica`. Pot și să atașez planul cu **Add Context** (`+`) > **Files**, care acceptă fișiere din afara workspace-ului.
-
-### Review: Opus 5.5 · High (fără skill)
+### `/implementeaza`: Sonnet · Medium
 
 ```
-Fă review la `git diff main...HEAD` față de cerința, invariantele și criteriile din D:/work/.arch/billing-api/plans/reducere-procentuala.md. Nu modifica cod. Listează findings cu severitate (blocker/major/minor), fișier:linie și fix propus.
+/implementeaza D:/work/.arch/billing-api/plans/reducere-procentuala.md branch=feature/PROJ-1234-reducere baza=develop
 ```
 
-- Reviewer-ul primește **doar** diff-ul și planul, nu istoricul conversației de implementare. Așa rămâne independent.
-- Pentru schimbări critice (securitate, migrări de date, bani, concurență): Fable în loc de Opus.
+- Calea absolută o copiez din răspunsul de la `/planifica`. Pot și să atașez planul cu **Add Context** (`+`) > **Files**, care acceptă fișiere din afara workspace-ului. Pentru un task mic scriu direct cerința în locul căii.
+- `branch=` e numele ales de mine. Dacă branchul există, lucrează pe el; dacă nu, îl creează din `baza=`. Dacă sunt deja pe branchul făcut de mine, nu trebuie să-l scriu. Un nume nu inventează niciodată.
+- Se oprește și mă întreabă dacă testele erau roșii înainte să înceapă, dacă ar trebui să modifice un test pe care planul nu îl numește sau dacă planul contrazice codul.
+- Nu face push și nu face merge.
+
+### `/review-loop`: cel care face review e implicit Opus · High
+
+```
+/review-loop
+```
+
+```
+/review-loop fable 3 plan=D:/work/.arch/billing-api/plans/reducere-procentuala.md
+```
+
+```
+/review-loop gpt-6.2-sol
+```
+
+```
+/review-loop raport
+```
+
+- Îl chem în sesiunea de implementare. Review-ul îl face un subagent nou, care primește **doar** diff-ul și planul, nu istoricul conversației. Așa rămâne independent. Sesiunea verifică ce a găsit, repară și comite.
+- Implicit face cel mult două runde: una pe tot diff-ul, una pe reparații. Un număr în comandă schimbă limita.
+- Cu `raport` face o singură rundă și nu modifică nimic.
+- Pentru schimbări critice (securitate, migrări de date, bani, concurență): `fable` în loc de Opus.
+- Merge și cu un model OpenAI, ca review-ul să vină de la alt furnizor decât implementarea: `gpt-6.2-sol` cere exact versiunea aceea, `gpt-sol` pe cea mai nouă din familie. Fără model în comandă rămâne `opus`, chiar dacă sesiunea rulează pe GPT.
 - Review-ul automat pe PR-uri: modelul îl alege GitHub; dacă adminul permite, effort **Balanced**, nu Lite.
 
-### `/refresh-harta`: Sonnet 5.5 · Medium
+### `/refresh-harta`: Sonnet · Medium
 
 ```
 /refresh-harta
@@ -240,6 +359,36 @@ Actualizează incremental, pe baza `git log` / `git diff` de la commit-ul din an
 - Dacă codul contrazice harta, **codul are dreptate**. Skill-urile spun explicit unde apar contradicțiile.
 - O hartă greșită e mai rea decât niciuna, deci rulez `/refresh-harta` regulat.
 
+### Cum văd dacă o hartă e depășită
+
+Fără agent, deci fără tokeni. Datele tuturor hărților unui repo:
+
+```powershell
+Select-String "Verified at commit" D:\work\.arch\billing-api\*.md
+```
+
+E data ultimei verificări, nu a creării, și singură nu spune dacă harta e depășită. Asta văd din folderul repo-ului, cu commitul din antet și calea din `Area:`:
+
+```powershell
+git log --oneline 1c47f41..HEAD -- src/payments
+```
+
+- Dacă nu afișează nimic, harta e la zi, oricât de veche ar fi data.
+- Dacă apar commituri, actualizez doar harta aceea, într-o sesiune nouă cu Sonnet: `/refresh-harta payments.md`.
+- Harta de ansamblu nu are `Area:`, deci pentru ea scriu comanda fără cale.
+
+### Ce hărți actualizez
+
+| Comanda | Ce actualizează |
+|---|---|
+| `/refresh-harta` | toate hărțile din `.arch/<repo>/`, cu tot cu `ARCHITECTURE.md`, dar nu și planurile din `plans/` |
+| `/refresh-harta ARCHITECTURE.md` | doar harta de ansamblu |
+| `/refresh-harta payments.md` | doar harta unei zone |
+
+- Când am multe hărți, le actualizez separat, doar pe cele depășite. Într-o singură sesiune contextul crește cu fiecare hartă și îl plătesc din nou la fiecare pas.
+- Dacă arhitectura s-a schimbat mult (module noi, mutate sau împărțite), o refac de la zero: redenumesc `ARCHITECTURE.md` în `ARCHITECTURE.old`, apoi rulez `/harta`. Dacă fișierul există, `/harta` nu îl suprascrie, ci mă întreabă.
+- Copia veche nu trebuie să rămână cu extensia `.md`, altfel `/refresh-harta` o ia drept hartă și o actualizează și pe ea.
+
 ---
 
 ## 9. Economisire de tokeni
@@ -248,7 +397,8 @@ Actualizează incremental, pe baza `git log` / `git diff` de la commit-ul din an
 2. **Compactez conversația** (`/compact`) când o sesiune s-a lungit și vreau s-o continui.
 3. **Exclud fișierele inutile** din indexare și căutare: `files.exclude` / `search.exclude` pentru build output, logs, lockfiles, fișiere generate.
 4. **Nu explorez tot repo-ul pentru fiecare task.** Pornesc de la `.arch/`.
-5. **Urmăresc dashboardul de consum** zilnic în prima săptămână. Dacă depășesc ~$25 pe zi lucrătoare, nu-mi ajunge bugetul pe lună (la ~$500/lună).
+5. **Review-ul AI doar unde greșeala costă mult.** În rest verific eu diff-ul.
+6. **Urmăresc dashboardul de consum** zilnic în prima săptămână. Dacă depășesc ~$25 pe zi lucrătoare, nu-mi ajunge bugetul pe lună (la ~$500/lună).
 
 ---
 
@@ -257,8 +407,12 @@ Actualizează incremental, pe baza `git log` / `git diff` de la commit-ul din an
 | Problemă | Ce verific |
 |---|---|
 | `/harta` nu apare în meniul `/` | Folderul e în `~/.copilot/skills/` și se numește exact ca `name` din `SKILL.md`. Sesiunea folosește harness-ul Copilot. |
+| Agentul nu știe regulile de lucru | `copilot-instructions.md` e direct în `%USERPROFILE%\.copilot\`, nu în `skills`. Sesiunea a fost pornită după copiere. |
+| Commiturile au încă `Co-authored-by: Copilot` | Setarea din 2.1 e în **User** settings, iar sesiunea a fost pornită după schimbare. |
+| Un commit e refuzat cu `commit-guard: …` | Mesajul spune regula. Pentru un commit de mână: `git manual` (2.3). |
+| Hookurile nu rulează sau `git manual` nu există | Versiunea de Git (minimum 2.54) și folderul din comanda de activare: `git hook list pre-commit` trebuie să arate `guard-branch`. |
 | Agentul nu găsește hărțile | Subfolderul din `.arch/` se numește exact ca folderul repo-ului. În prompturile fără skill dau calea absolută, ex. `D:/work/.arch/billing-api/ARCHITECTURE.md`. |
-| Copilot cere mereu aprobare pentru `.arch/` | Probabil am aprobat fișierul, nu folderul. Aleg varianta pentru folder, separat la citire și la scriere (vezi 4.2). |
+| Copilot cere mereu aprobare pentru `.arch/` | Probabil am aprobat fișierul, nu folderul. Aleg varianta pentru folder, separat la citire și la scriere (vezi 2.5). |
 | Harta contrazice codul | `/refresh-harta <fișier>` sau, pentru un subsistem, `/analiza`. |
 | Consum prea mare | Verific durata sesiunilor, modelul ales și effortul. Vezi secțiunea 9. |
 
@@ -266,6 +420,9 @@ Actualizează incremental, pe baza `git log` / `git diff` de la commit-ul din an
 
 ## 11. Ce trebuie încă verificat
 
-- **Ce modele sunt permise** de policy-ul organizației (Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable).
+- **Ce modele sunt permise** de policy-ul organizației (Haiku 5.5, Sonnet 5.6, Opus 5.6, Fable 5.2). Opus 5.6 și Fable 5.2 trebuie de obicei activate de un administrator, pentru că la ele Anthropic păstrează implicit prompturile și răspunsurile ([documentația GitHub](https://docs.github.com/en/copilot/reference/ai-models/supported-models)). Dacă Opus 5.6 nu apare în model picker, folosesc Opus 5.5, la același preț.
 - **Ce nivele de effort apar** în model picker (low / medium / high / xhigh).
 - **Dacă pot salva aprobarea pentru `.arch/`** (Always Allow pe un folder din afara workspace-ului) sau o blochează policy-ul organizației.
+- **Dacă setarea de co-autor are efect** la prima sesiune în care agentul comite (pasul 4 din 2.4).
+- **Dacă subagentul din `/review-loop` pornește pe modelul și effortul cerute.** Dacă nu le poate alege, skill-ul se oprește și spune ce variante are.
+- **Ce versiune de Git e pe calculatorul de la serviciu** (minimum 2.54 pentru hookuri).

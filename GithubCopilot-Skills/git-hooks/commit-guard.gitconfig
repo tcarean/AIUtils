@@ -1,0 +1,15 @@
+# Personal git hooks, included from the owner's global git configuration (see README.md).
+# Needs git 2.54 or later; an older git ignores the [hook] sections without a word.
+# They run beside a repository's own hooks, not instead of them.
+
+[hook "guard-branch"]
+	event = pre-commit
+	command = sh \"${USERPROFILE:-$HOME}/.copilot/git-hooks/commit-guard.sh\" branch
+
+[hook "guard-message"]
+	event = commit-msg
+	command = sh \"${USERPROFILE:-$HOME}/.copilot/git-hooks/commit-guard.sh\" message
+
+[alias]
+	# The owner's own commit, without the two checks above; the repository's hooks still run.
+	manual = -c hook.guard-branch.enabled=false -c hook.guard-message.enabled=false commit

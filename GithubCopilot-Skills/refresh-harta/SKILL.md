@@ -1,7 +1,7 @@
 ---
 name: refresh-harta
 description: Actualizează incremental hărțile personale din folderul .arch/ de lângă repo, pe baza commit-urilor apărute de la ultima verificare. Se folosește doar când utilizatorul rulează explicit /refresh-harta.
-argument-hint: "[fișier opțional din .arch/, ex. billing.md] · Sonnet 5.5, medium"
+argument-hint: "[fișier opțional din .arch/, ex. billing.md] · Sonnet, medium"
 disable-model-invocation: true
 ---
 

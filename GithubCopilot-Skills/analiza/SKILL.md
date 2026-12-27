@@ -1,7 +1,7 @@
 ---
 name: analiza
 description: Analizează în profunzime un flux sau subsistem din cod, pornind de la hărțile personale din folderul .arch/ de lângă repo. Se folosește doar când utilizatorul rulează explicit /analiza.
-argument-hint: "[flux sau subsistem, ex. cum trece o plată de la endpoint la DB] · Opus 5.5, high"
+argument-hint: "[flux sau subsistem, ex. cum trece o plată de la endpoint la DB] · Opus, high"
 disable-model-invocation: true
 ---
 

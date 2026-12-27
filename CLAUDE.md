@@ -1,12 +1,13 @@
 # AIUtils
 
-Personal AI tools. `GithubCopilot-Skills/` holds four skills for GitHub Copilot in VS Code
-(`/harta`, `/analiza`, `/planifica`, `/refresh-harta`), their zip and the guide, `README.md`.
-`Notes/` holds a Git cheat sheet.
+Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: six
+skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/refresh-harta`), the
+personal rules loaded in every session (`copilot-instructions.md`), two Git hooks (`git-hooks/`) and
+the guide, `README.md`. `Notes/` holds a Git cheat sheet.
 
 ## Copilot skills: what was decided and why
 
-These decisions date from 2026-12-27. The guide says how to use the skills and, in sections 2 and 3,
+These decisions date from 2026-12-27. The guide says how to use the skills and, in sections 3 and 4,
 why each step has its model. This file keeps the reasons that the skills themselves do not state.
 
 - **Credits are scarce.** The skills run on a corporate Copilot subscription with a small credit
@@ -29,6 +30,11 @@ why each step has its model. This file keeps the reasons that the skills themsel
   ([VS Code docs](https://code.visualstudio.com/docs/agents/run/approvals)). The guide says to pick
   the folder, once per repo. Its label shows the repo's name but means the subfolder in `.arch/`.
   `git init` in `.arch/` would let two approvals cover every repo, but the owner does not want it.
+- **`/planifica` stops and asks when no map covers the task's zone**, as the owner asked. It does not
+  make the map itself: it runs on Opus, at twice Sonnet's price, the exploration would stay in the
+  planning context, and the owner checks a map before a plan is built on it. It stops before opening
+  code files, so the session that waits for the map holds almost nothing. It finds a zone's map by
+  the `Area:` line of the header, not by the file name.
 - **Prompts give the absolute path of a plan, not `#file:`.** The docs offer **Add Context > Files**
   for files outside the workspace and do not say whether `#file:` reaches them. VS Code's Explorer
   does not show `.arch/` either, so `/harta` and `/planifica` end by giving the path.
@@ -37,24 +43,66 @@ why each step has its model. This file keeps the reasons that the skills themsel
   An existing map keeps its language when it is updated, so that it does not end up in two
   languages. The skills and the guide are in Romanian; plans have no set language.
 
+## Rules, commits and review: what was decided and why
+
+Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeStarterKit`.
+
+- **The owner reviews every diff and tests by hand.** So the kit's rules were taken (test first, no
+  test edited to pass, commit only on green) and its procedures were not (`/wrap-up`, the Stop hook,
+  requirements and ADRs in the repo, XML comments everywhere): they cost paid turns, or files the
+  team did not ask for. For the same reason AI review is an exception, not a step of every task.
+- **The rules are in `copilot-instructions.md`, the steps in the skills.** The rules must also hold
+  for a plain prompt with no skill. They are loaded in every session, so they stay short, and in
+  English, which takes fewer tokens. `/implementeaza` and `/review-loop` point to them by their title
+  and do not repeat them.
+- **The owner picks the branch name**, always. The skills take it as `branch=`, from the plan or from
+  the current branch, and otherwise ask.
+- **The hooks live in the owner's global Git configuration**, through `includeIf` and a file of their
+  own. The owner wants nothing in a repo, and a push never carries that configuration.
+- **They check every commit, the owner's too.** VS Code documents no variable that marks the agent's
+  shells, and what is reported about `COPILOT_CLI` is contradictory. The owner's way around is the
+  alias `git manual`. It does not start with `git commit`, so that approving that command does not
+  approve it, and the refusal messages do not mention it, so that an agent does not learn it there.
+- **Only `pre-commit` and `commit-msg`.** A `reference-transaction` hook would also stop a reset or a
+  merge on `main`, but Git calls it 7 times for one commit and 75 times for a rebase of 3 commits: on
+  the owner's computer a commit went from 0.5 s to 2-3 s. The two hooks add about 0.4 s. VS Code's
+  approval prompts cover the rest.
+- **`chat.agentHost.copilot.includeCoAuthoredBy` is the co-author switch in VS Code**, `true` by
+  default (seen in the code of version 1.151.1). While it is on, the system prompt in `events.jsonl`
+  has a `<git_commit_trailer>` section that asks for the trailer.
+- **`/review-loop` is the owner's Claude Code skill of the same name, adapted.** It compares commits,
+  not snapshots of the files, because the agent commits as it goes. It runs two rounds, not three, to
+  save credits, takes the plan as input and has a report-only mode (`raport`). It names the model and
+  the effort outright, because Copilot's system prompt tells the agent to leave them unset unless the
+  user asks for them.
+
 ## Changing the skills
 
-- The "Folderul hărților" section is identical in all four skills: change it in all four. It is
-  repeated because each skill loads on its own, and a shared file would cost another read.
-- After any change to a skill, rebuild `copilot-skills.zip` from the four folders, as
-  `skills/<name>/SKILL.md`. Copilot sees the change only after the folders are copied to
-  `%USERPROFILE%\.copilot\skills\`, both on this computer (installed on 2026-12-27) and on the work
-  computer.
+- The "Folderul hărților" section is identical in the four skills that use the maps (`/harta`,
+  `/analiza`, `/planifica`, `/refresh-harta`): change it in all four. It is repeated because each
+  skill loads on its own, and a shared file would cost another read.
+- Copilot and Git see a change only after the files are copied as section 2.2 of the guide says, on
+  this computer and on the work computer. On 2026-12-27 this computer had only the four map skills,
+  with the older `/planifica`: no rules, no hooks, no `/implementeaza` and no `/review-loop`.
+- Test the hooks without touching the real configuration: set `GIT_CONFIG_GLOBAL` to a temporary file
+  and `USERPROFILE` to a temporary folder, then run the commands of the guide.
 - Test a change by having a subagent run the skill on a small throwaway repo, also from a worktree.
   Then check on disk that the files are in `.arch/<repo name>/` and that
   `git status --short --ignored` in the repo prints nothing.
 - In Copilot, `%USERPROFILE%\.copilot\session-state\<id>\events.jsonl` shows what a run asked for:
   `permission.completed` events with `"decisionSource": "human_response"` are the prompts the owner
   saw.
-- Tested on 2026-12-27. With Claude Sonnet subagents: `/harta`, `/planifica`, `/refresh-harta`. In
-  Copilot (VS Code 1.151.1, model picked by Auto: MAI Code 2 Flash): `/harta` and `/refresh-harta`.
-  Both wrote only in `.arch/`, and a saved read approval still held in the next session.
-- Not tested: `/analiza`, `/planifica` in Copilot, an approval saved for the whole folder, and
-  whether the organization's policy allows saved approvals.
+- Tested on 2026-12-27. With Claude Sonnet subagents: `/harta`, `/planifica`, `/implementeaza`,
+  `/review-loop` (it found and fixed the three defects planted in a branch) and `/refresh-harta`. With
+  Claude Haiku: `/implementeaza` stops when it has no branch name and when the tests are red from the
+  start. In Copilot (VS Code 1.151.1, model picked by Auto: MAI Code 2 Flash): `/harta` and
+  `/refresh-harta`. Both wrote only in `.arch/`, and a saved read approval still held in the next
+  session.
+- The commands of sections 2.2 and 2.3 of the guide were run on the same day on a temporary profile
+  with a space in its name, with Git 2.55 and Windows PowerShell 5.1.
+- Not tested in Copilot: the rules, the settings of section 2.1, `/analiza`, `/planifica`,
+  `/implementeaza` and `/review-loop` (above all, whether the `task` tool starts the reviewer on the
+  model and effort asked for). Not tested at all: an approval saved for the whole folder, and whether
+  the organization's policy allows saved approvals.
 - Known limit, left as it is: for an area map, `/refresh-harta` runs git only on the paths in the
   header, so a file moved elsewhere shows up as deleted and the skill does not say to look for it.
