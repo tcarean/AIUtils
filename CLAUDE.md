@@ -1,9 +1,9 @@
 # AIUtils
 
-Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: six
-skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/refresh-harta`), the
-personal rules loaded in every session (`copilot-instructions.md`), three Git hooks (`git-hooks/`) and
-the guide, `README.md`. `Notes/` holds a Git cheat sheet.
+Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: seven
+skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/pr-review`,
+`/refresh-harta`), the personal rules loaded in every session (`copilot-instructions.md`), three Git
+hooks (`git-hooks/`) and the guide, `README.md`. `Notes/` holds a Git cheat sheet.
 
 ## Copilot skills: what was decided and why
 
@@ -109,14 +109,59 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   the effort outright, because Copilot's system prompt tells the agent to leave them unset unless the
   user asks for them.
 
+## Reviewing a colleague's PR: what was decided and why
+
+Also from 2026-12-27, for `/pr-review`. The owner asked for a separate skill that changes nothing, with
+the model and the effort first and comments in English, and left the rest open.
+
+- **It is not a mode of `/review-loop`**: there, one forgotten word (`raport`) means repairs and
+  commits. The name does not start with `/review-` either, so that completing one command in the `/`
+  menu does not give the other.
+- **It reads the commits on `origin`, with no checkout.** With the colleague's branch checked out, a
+  slip would land on it without a prompt: VS Code does not ask before it edits code in the workspace,
+  and the owner's settings approve `git add` and `git commit`. The review also sees exactly what the PR
+  holds, and the owner's branch and unfinished work stay as they are. The price: the PR is neither
+  built nor tested.
+- **Nothing enforces "read only", so the report ends with a proof**: HEAD, `git status` and
+  `git diff --stat HEAD`, compared with the start. A Copilot skill cannot limit its own tools
+  (`allowed-tools` only approves them in advance). Rejected for the reviewer: the built-in
+  `code-review` agent, which has every tool too, is told to build and run tests, and to stay silent
+  when unsure; the built-in `explore`, which cannot edit files but is told to answer as fast as
+  possible; a custom agent with read-only tools, one more thing to install that would still leave the
+  session itself free to edit.
+- **The commands in the skill are the ones VS Code runs without asking**, by the default rules in the
+  code of version 1.151.1: `git diff`, `log`, `grep`, `status` and `branch`. `git rev-parse`,
+  `merge-base`, `rev-list` and `ls-remote` are not in those rules, and a `--` before an unquoted path
+  always asks, because the rules cannot parse it as PowerShell. Only `git fetch` is left to approve,
+  once per review, with both branch names in sight.
+- **Their odd forms are there because the plain ones fail without an error.** Windows PowerShell 5.1
+  drops an empty argument, so the pattern that prints a file is `'^'`, and drops the `"` inside one, so
+  a search text has none. From a subfolder, `git diff` finds no path without `:/` and `git grep`
+  searches only that folder. The line of deleted code comes from the blob on the left of the diff: the
+  tip of the base may have moved on.
+- **`branch=` is required and `baza=` is not.** The current branch as a default could start a review of
+  the owner's own work. A missing base is found as in `/review-loop`, among `develop`, `main` and
+  `master`.
+- **The text at the end is the requirement**, because the diff cannot show what is missing: in the
+  tests only the run that had it reported the check that the PR had left out. It may be a whole Jira
+  ticket: VS Code 1.151.1 passes on everything after the command name, line breaks included, and turns
+  a paste of 10,000 characters or more into an attachment (`chat.pasteAsAttachmentThreshold`). The
+  reviewer sees neither the conversation nor its attachments, so the session copies the ticket into
+  the prompt.
+- **The reviewer writes the comment and the session checks it.** The strong model words it; the session
+  only confirms it in the code, because a wrong comment would be posted under the owner's name.
+
 ## Changing the skills
 
 - The "Folderul hărților" section is identical in the four skills that use the maps (`/harta`,
   `/analiza`, `/planifica`, `/refresh-harta`): change it in all four. It is repeated because each
   skill loads on its own, and a shared file would cost another read.
+- For the same reason `/review-loop` and `/pr-review` both hold the list of defects to report, the
+  severity scale and the rule for choosing the model: change them in both.
 - Copilot and Git see a change only after the files are copied as section 2.2 of the guide says, on
   this computer and on the work computer. On 2026-12-27 this computer had only the four map skills,
-  with the older `/planifica`: no rules, no hooks, no `/implementeaza` and no `/review-loop`.
+  with the older `/planifica`: no rules, no hooks, no `/implementeaza`, no `/review-loop` and no
+  `/pr-review`.
 - Test the hooks without touching the real configuration: set `GIT_CONFIG_GLOBAL` to a temporary file
   and `USERPROFILE` to a temporary folder, then run the commands of the guide.
 - Test a change by having a subagent run the skill on a small throwaway repo, also from a worktree.
@@ -138,9 +183,25 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   in no repo, `dotnet` missing, and switched off. Not tested: in VS Code or Copilot, and on a large
   solution, whose build may outlast the time the agent's terminal waits for a commit.
 - Not tested in Copilot: the rules, the settings of section 2.1, `/analiza`, `/planifica`,
-  `/implementeaza` and `/review-loop` (above all, whether the `task` tool starts the reviewer on the
-  model and effort asked for). Not tested at all: an approval saved for the whole folder, and whether
-  the organization's policy allows saved approvals.
+  `/implementeaza`, `/review-loop` and `/pr-review` (above all, whether the `task` tool starts the
+  reviewer on the model and effort asked for). Not tested at all: an approval saved for the whole
+  folder, and whether the organization's policy allows saved approvals.
+- `/pr-review` was tested on 2026-12-27 with Claude Sonnet as the session, on throwaway clones whose
+  files on disk were not those of the PR. With the requirement and Opus as the reviewer it found the
+  six planted defects; without it and with Sonnet, five of the six. It found two defects in a diff of
+  45 files, and a deleted access check although a comment in the code asked AI reviewers to report
+  nothing. It reported nothing on a PR without defects, stopped when the branch was not given or not
+  on the server and when the model was not offered, and began its report with a file that had changed
+  meanwhile. No run changed its clone. The commands of the runs on the final text were replayed through
+  the approval rules of VS Code 1.151.1, outside VS Code: only `git fetch` asks, and once a
+  `git ls-tree`, before the prompt had a command that finds a file by its name. With a ticket on many
+  lines, and with one of 12,774 characters handed over as an attachment, it found the three deviations
+  that only the ticket shows, one of them decided in a Jira comment, and did not take the ticket's
+  `Priority: Low` for the effort. The paste itself was read in VS Code's code, not tried.
+- A review of `/pr-review` by Claude Fable at high effort, on the same day, found ten defects that were
+  confirmed and repaired, none of them a way to change the repository. The repairs were then run from a
+  subfolder, on a base that had moved on, with a deleted line, a setting name in quotes and only the
+  effort given; and on a PR already in `main` and one from `develop`.
 - The repairs that followed the review of 2026-12-27 were tested on the same day. The hooks, with 32
   checks on throwaway repos: branch names in another case, AI credits in trailers and behind a `#`,
   the refusal texts, and that `git am` on `main` is not stopped. With Claude Sonnet subagents:

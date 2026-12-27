@@ -15,6 +15,7 @@ Ghid personal pentru lucrul cu GitHub Copilot (VS Code, harness Copilot) cu buge
 | Taskuri mecanice | prompt direct | Haiku | Low | nouă |
 | Review AI, la orice task cu logică în el | `/review-loop` | cel care face review: Opus; Fable unde greșeala costă mult | High | cea de implementare |
 | Review-ul final și testarea finală | eu, pe diff | – | – | – |
+| Review pe PR-ul unui coleg | `/pr-review branch=<nume>` | sesiunea: Sonnet; cel care face review: Opus | Medium; High | nouă |
 | Actualizare hartă | `/refresh-harta [fișier]` | Sonnet | Medium | nouă |
 
 **Principiu:** modelul scump face părțile scurte și cu impact mare (planul și review-ul AI). Modelul ieftin face partea lungă, care consumă mulți tokeni (implementarea). Review-ul final și testarea finală le fac eu, la fiecare task; review-ul AI vine înaintea lor și nu le înlocuiește.
@@ -55,7 +56,7 @@ Totul stă în profilul meu de Windows. În repo-uri nu ajunge nimic, deci coleg
 - A doua linie e pentru commiturile făcute din interfața VS Code. E deja `off` implicit, dar o scriu explicit, ca o actualizare să n-o pornească (s-a întâmplat în primăvara lui 2026).
 - **Aprobările:** cu `true` comanda rulează fără să mă întrebe, cu `false` mă întreabă mereu, chiar dacă am apăsat cândva „Always allow”. Cu `false` sunt comenzile care schimbă un branch fără să treacă prin hookurile din 2.3. Ultima regulă prinde `git commit --no-verify`. În locul comenzilor `dotnet` pun build-ul și testele proiectului meu.
 - Dacă am deja cheia `chat.tools.terminal.autoApprove`, adaug liniile în ea, nu o scriu a doua oară.
-- `git switch` rămâne cu aprobare: apare o dată pe task și văd numele branchului.
+- `git switch` rămâne cu aprobare: apare o dată pe task și văd numele branchului. La fel `git fetch`, o dată la fiecare `/pr-review`.
 - Modul de permisiuni rămâne **Manual**, cel implicit. **Allow all** sare peste întrebări ([documentația VS Code](https://code.visualstudio.com/docs/agents/run/approvals)).
 
 ### 2.2 Copierea fișierelor
@@ -63,7 +64,7 @@ Totul stă în profilul meu de Windows. În repo-uri nu ajunge nimic, deci coleg
 | Din folderul ăsta | Unde | La ce folosește |
 |---|---|---|
 | `copilot-instructions.md` | `%USERPROFILE%\.copilot\` | regulile de lucru, încărcate în orice sesiune |
-| `harta`, `analiza`, `planifica`, `implementeaza`, `review-loop`, `refresh-harta` (folderele întregi) | `%USERPROFILE%\.copilot\skills\` | comenzile `/` |
+| `harta`, `analiza`, `planifica`, `implementeaza`, `review-loop`, `pr-review`, `refresh-harta` (folderele întregi) | `%USERPROFILE%\.copilot\skills\` | comenzile `/` |
 | `git-hooks` (cele două fișiere din el) | `%USERPROFILE%\.copilot\git-hooks\` | verificarea commiturilor, după pasul 2.3 |
 
 În PowerShell, din folderul în care e acest README:
@@ -71,7 +72,7 @@ Totul stă în profilul meu de Windows. În repo-uri nu ajunge nimic, deci coleg
 ```powershell
 $dst = "$env:USERPROFILE\.copilot"
 New-Item -ItemType Directory -Force "$dst\skills", "$dst\git-hooks" | Out-Null
-Copy-Item -Recurse -Force harta, analiza, planifica, implementeaza, review-loop, refresh-harta "$dst\skills"
+Copy-Item -Recurse -Force harta, analiza, planifica, implementeaza, review-loop, pr-review, refresh-harta "$dst\skills"
 Copy-Item -Force git-hooks\* "$dst\git-hooks"
 Copy-Item -Force copilot-instructions.md $dst
 ```
@@ -79,7 +80,7 @@ Copy-Item -Force copilot-instructions.md $dst
 - Comenzile suprascriu versiunile vechi, deci le rulez din nou după orice schimbare din folderul ăsta. Suprascriu și calea soluției, pe care o pun la loc ca în 2.3. Dacă am deja reguli proprii într-un `copilot-instructions.md` din `.copilot`, le mut întâi în cel de aici.
 - Numele folderului unui skill trebuie să fie identic cu câmpul `name` din `SKILL.md`.
 - Toate skill-urile au `disable-model-invocation: true`: se încarcă doar când le chem cu `/`, deci nu consumă tokeni altfel.
-- Un skill nu își alege modelul. **Modelul și effortul le aleg din model picker înainte de comandă.** Hint-ul din chat (`… · Sonnet, medium`) îmi amintește ce să aleg. În tot ghidul, un nume fără versiune înseamnă cea mai nouă versiune din model picker. Excepție: `/review-loop` cere singur modelul pentru subagentul care face review.
+- Un skill nu își alege modelul. **Modelul și effortul le aleg din model picker înainte de comandă.** Hint-ul din chat (`… · Sonnet, medium`) îmi amintește ce să aleg. În tot ghidul, un nume fără versiune înseamnă cea mai nouă versiune din model picker. Excepție: `/review-loop` și `/pr-review` cer singure modelul pentru subagentul care face review.
 
 > De ce skills și nu prompt files: prompt files rulează doar în harness-ul Local, care e deprecated și va fi scos în februarie 2027.
 
@@ -182,7 +183,7 @@ git config --global --unset-all "includeIf.gitdir/i:D:/work/.path"
 
 1. `git --version` arată minimum 2.54. O versiune mai veche ignoră hookurile fără niciun mesaj.
 2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch` și `guard-build`, iar `git config commit-guard.solution` arată calea soluției mele.
-3. Într-o sesiune Copilot nouă, `/` arată cele șase skills, iar la întrebarea „Ce reguli am pentru commituri?” agentul le știe.
+3. Într-o sesiune Copilot nouă, `/` arată cele șapte skills, iar la întrebarea „Ce reguli am pentru commituri?” agentul le știe.
 4. După primul commit al agentului, `git log -1 --format=%B` nu conține `Co-authored-by`.
 
 ### 2.5 Folderul personal `.arch/`, cu un folder mai sus de repo
@@ -324,6 +325,10 @@ git diff main...HEAD
 git diff --stat --diff-filter=MDR main...HEAD -- "*Test*"
 ```
 
+### Pentru PR-ul unui coleg
+
+**Sonnet · Medium**, sesiune nouă, în folderul repo-ului, de pe orice branch: `/pr-review opus high branch=<nume> baza=<nume>`, plus textul tichetului. Citesc problemele, mă uit la fiecare pe pagina PR-ului și pun acolo comentariile cu care sunt de acord.
+
 ### Periodic
 
 - **Sonnet · Medium**: `/refresh-harta` o dată la ~2 săptămâni sau înainte de un task într-o zonă care s-a schimbat.
@@ -332,7 +337,7 @@ git diff --stat --diff-filter=MDR main...HEAD -- "*Test*"
 
 ## 6. Comenzi și exemple
 
-Tot ce scriu după comandă ajunge la skill ca input.
+Tot ce scriu după comandă ajunge la skill ca input, oricât de lung și pe oricâte rânduri. De la 10.000 de caractere în sus, un text lipit devine singur atașament (`Pasted text #1`) și ajunge și el la agent. Dacă îl vreau mereu în mesaj, măresc `chat.pasteAsAttachmentThreshold` în setările VS Code.
 
 ### `/harta`: Sonnet · Medium
 
@@ -407,6 +412,27 @@ branch=feature/PROJ-1234-reducere baza=develop
 - Pentru schimbări critice (securitate, migrări de date, bani, concurență): `fable` în loc de Opus.
 - Merge și cu un model OpenAI, ca review-ul să vină de la alt furnizor decât implementarea: `gpt-6.2-sol` cere exact versiunea aceea, `gpt-sol` pe cea mai nouă din familie. Fără model în comandă rămâne `opus`, chiar dacă sesiunea rulează pe GPT.
 - Review-ul automat pe PR-uri: modelul îl alege GitHub; dacă adminul permite, effort **Balanced**, nu Lite.
+
+### `/pr-review`: sesiunea Sonnet · Medium, cel care face review e implicit Opus · High
+
+```
+/pr-review opus high branch=feature/PROJ-1250-export baza=develop
+```
+
+```
+/pr-review fable high branch=feature/PROJ-1250-export baza=release/2.3
+PROJ-1250: exportul include și facturile anulate, cu totalul 0. Atenție la fișierele mari.
+```
+
+- E pentru PR-urile colegilor și e separat de `/review-loop`: nu are niciun pas care repară, comite sau publică ceva. Îmi dă problemele în ordinea severității, fiecare cu fișierul, linia și un comentariu în engleză. Pe PR le pun eu, pe cele cu care sunt de acord.
+- **Nu fac checkout.** Skill-ul citește direct din commiturile de pe `origin`, deci vede exact ce e în PR, iar branchul meu și ce am neterminat în folder rămân neatinse. Cu branchul colegului în checkout, o modificare din greșeală ar ajunge chiar pe el, fără să fiu întrebat: VS Code nu cere aprobare când agentul modifică cod din workspace, iar `git add` și `git commit` le-am aprobat în 2.1.
+- Primele două cuvinte sunt modelul și effortul celui care face review, alese ca în secțiunea 4. Oricare poate lipsi.
+- `branch=` e branchul PR-ului. `baza=` e branchul în care intră; fără el, skill-ul alege între `develop`, `main` și `master`, deci pentru altul (`release/…`) îl scriu.
+- La sfârșit, după un spațiu sau pe un rând nou (`Shift+Enter`), lipesc tichetul din Jira sau descrierea PR-ului, cu tot cu comentariile care schimbă cerința. Fără text, review-ul găsește buguri, dar nu are de unde să știe ce lipsește față de cerință.
+- Îmi cere o singură aprobare, pentru `git fetch`. Acolo verific numele celor două branchuri.
+- Numărul de commituri și de fișiere de la începutul raportului trebuie să fie cel de pe pagina PR-ului. Dacă nu e, baza e greșită.
+- Linia din raport e cea din PR. Fișierul meu de pe disc poate fi altul, deci mă uit pe pagina PR-ului, nu la linkul din chat.
+- Nu compilează și nu rulează testele din PR.
 
 ### `/refresh-harta`: Sonnet · Medium
 
@@ -506,5 +532,8 @@ git log --oneline 1c47f41..HEAD -- src/payments
 - **Ce nivele de effort apar** în model picker (low / medium / high / xhigh).
 - **Dacă pot salva aprobarea pentru `.arch/`** (Always Allow pe un folder din afara workspace-ului) sau o blochează policy-ul organizației.
 - **Dacă setarea de co-autor are efect** la prima sesiune în care agentul comite (pasul 4 din 2.4).
-- **Dacă subagentul din `/review-loop` pornește pe modelul și effortul cerute.** Dacă nu le poate alege, skill-ul se oprește și spune ce variante are.
+- **Dacă subagentul din `/review-loop` și din `/pr-review` pornește pe modelul și effortul cerute.** Dacă nu le poate alege, skill-ul se oprește și spune ce variante are.
+- **Dacă `/pr-review` cere aprobare doar pentru `git fetch`**, cum reiese din regulile din codul VS Code 1.151.1.
+- **Dacă un tichet lung, lipit în chat, ajunge întreg la `/pr-review`**, și când devine atașament.
+- **Dacă liniile din raportul `/pr-review` sunt cele de pe pagina PR-ului**, mai ales pe Azure DevOps, unde documentația nu spune clar.
 - **Ce versiune de Git e pe calculatorul de la serviciu** (minimum 2.54 pentru hookuri).
