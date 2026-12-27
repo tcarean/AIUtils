@@ -15,6 +15,7 @@ Ghid personal pentru lucrul cu GitHub Copilot (VS Code, harness Copilot) cu buge
 | Taskuri mecanice | prompt direct | Haiku | Low | nouă |
 | Review AI, la orice task cu logică în el | `/review-loop` | cel care face review: Opus; Fable unde greșeala costă mult | High | cea de implementare |
 | Review-ul final și testarea finală | eu, pe diff | – | – | – |
+| Parole și chei uitate în commituri, înainte de push | `/secrete` | Haiku | Medium | nouă |
 | Review pe PR-ul unui coleg | `/pr-review branch=<nume>` | sesiunea: Sonnet; cel care face review: Opus | Medium; High | nouă |
 | Actualizare hartă | `/refresh-harta [fișier]` | Sonnet | Medium | nouă |
 
@@ -64,7 +65,7 @@ Totul stă în profilul meu de Windows. În repo-uri nu ajunge nimic, deci coleg
 | Din folderul ăsta | Unde | La ce folosește |
 |---|---|---|
 | `copilot-instructions.md` | `%USERPROFILE%\.copilot\` | regulile de lucru, încărcate în orice sesiune |
-| `harta`, `analiza`, `planifica`, `implementeaza`, `review-loop`, `pr-review`, `refresh-harta` (folderele întregi) | `%USERPROFILE%\.copilot\skills\` | comenzile `/` |
+| `harta`, `analiza`, `planifica`, `implementeaza`, `review-loop`, `secrete`, `pr-review`, `refresh-harta` (folderele întregi) | `%USERPROFILE%\.copilot\skills\` | comenzile `/` |
 | `git-hooks` (cele două fișiere din el) | `%USERPROFILE%\.copilot\git-hooks\` | verificarea commiturilor, după pasul 2.3 |
 
 În PowerShell, din folderul în care e acest README:
@@ -72,7 +73,7 @@ Totul stă în profilul meu de Windows. În repo-uri nu ajunge nimic, deci coleg
 ```powershell
 $dst = "$env:USERPROFILE\.copilot"
 New-Item -ItemType Directory -Force "$dst\skills", "$dst\git-hooks" | Out-Null
-Copy-Item -Recurse -Force harta, analiza, planifica, implementeaza, review-loop, pr-review, refresh-harta "$dst\skills"
+Copy-Item -Recurse -Force harta, analiza, planifica, implementeaza, review-loop, secrete, pr-review, refresh-harta "$dst\skills"
 Copy-Item -Force git-hooks\* "$dst\git-hooks"
 Copy-Item -Force copilot-instructions.md $dst
 ```
@@ -91,6 +92,7 @@ De la versiunea [2.54](https://github.blog/open-source/git/highlights-from-git-2
 | Hook | Când rulează | Ce refuză |
 |---|---|---|
 | `guard-branch` | `pre-commit` | un commit pe `main`, `master`, `develop` sau `release/*` |
+| `guard-secrets` | `pre-commit` | un commit care adaugă o parolă sau o cheie |
 | `guard-build` | `pre-commit` | un commit când soluția nu compilează (`dotnet build`) |
 | `guard-message` | `commit-msg` | un mesaj peste 140 de caractere sau care trece un AI ca autor |
 
@@ -129,6 +131,15 @@ Ce compilează `guard-build`:
 - Fiecare commit durează cât un `dotnet build`.
 - Dacă soluția mea se compilează doar cu MSBuild din Visual Studio (proiecte vechi .NET Framework), înlocuiesc `dotnet build` în `commit-guard.sh`.
 
+Ce refuză `guard-secrets`:
+
+- Caută cu tiparele din `/secrete`, dar numai în rândurile pe care le adaugă commitul. O parolă veche din același fișier nu îl oprește. Refuză și un `.pfx`, `.p12`, `.jks`, `.keystore` sau `.kdbx`.
+- Arată fișierul, linia și numele (`Password`), nu și valoarea.
+- Lasă să treacă ce se vede că nu e secret: o variabilă (`${DB_PASSWORD}`), un cuvânt banal (`changeme`, `test123`), un token sau o cheie de cel mult 15 litere, fără cifre, un număr de versiune, un nume ca `TokenUrl` și fișierele `.min.js` sau `.map`. Deci o valoare inventată pentru un test trebuie să arate că e inventată. Agentul află asta din mesajul de refuz.
+- Dacă refuză ceva ce nu e secret, comit eu, cu `git manual` (mai jos).
+- Are nevoie de `tipare.txt`, din folderul skill-ului `secrete` (2.2). Fără el refuză orice commit.
+- Adaugă cam o jumătate de secundă la fiecare commit.
+
 Hookurile verifică orice commit din folderul ăla, și pe ale mele: Git nu poate ști sigur dacă a comis agentul sau eu.
 
 **Commit de mână, fără verificările mele:**
@@ -137,7 +148,7 @@ Hookurile verifică orice commit din folderul ăla, și pe ale mele: Git nu poat
 git manual -m "Mesajul meu"
 ```
 
-`git manual` vine odată cu hookurile și e un `git commit` obișnuit, cu toate opțiunile lui. Sare doar peste cele trei verificări ale mele; hookurile repo-ului rulează. Dacă îl încearcă agentul, VS Code îmi cere aprobarea, pentru că nu e în lista din 2.1. Alte variante:
+`git manual` vine odată cu hookurile și e un `git commit` obișnuit, cu toate opțiunile lui. Sare doar peste verificările mele; hookurile repo-ului rulează. `guard-secrets` caută și atunci, dar numai mă avertizează, ca să nu-mi scape o parolă când sar peste altă verificare. Dacă îl încearcă agentul, VS Code îmi cere aprobarea, pentru că nu e în lista din 2.1. Alte variante:
 
 - `git commit --no-verify` sare peste toate hookurile, și peste ale repo-ului.
 - Din interfața VS Code: pun `"git.allowNoVerifyCommit": true` în setări, apoi `Ctrl+Shift+P` > **Git: Commit (No Verify)**. Sare tot peste toate.
@@ -152,7 +163,7 @@ git build-check-off
 git build-check-on
 ```
 
-- Celelalte două verificări rămân active. Setarea se păstrează și după o nouă copiere din 2.2.
+- Celelalte verificări rămân active. Setarea se păstrează și după o nouă copiere din 2.2.
 - `git hook list pre-commit` arată `disabled` lângă `guard-build` cât timp e oprit.
 - Doar pentru un commit: `git -c hook.guard-build.enabled=false commit -m "Mesajul meu"`.
 - Un repo în care am setat `hook.guard-build.enabled` (mai jos) nu ține cont de scurtături. Ca să le urmeze din nou: `git config --unset hook.guard-build.enabled`, din folderul lui.
@@ -161,6 +172,10 @@ git build-check-on
 
 ```powershell
 git config hook.guard-branch.enabled false
+```
+
+```powershell
+git config hook.guard-secrets.enabled false
 ```
 
 ```powershell
@@ -177,13 +192,13 @@ git config hook.guard-message.enabled false
 git config --global --unset-all "includeIf.gitdir/i:D:/work/.path"
 ```
 
-**Ce nu verifică hookurile:** dacă testele sunt verzi și ce ajunge pe un branch altfel decât prin `git commit`: `git merge` (și când face un merge commit), `git pull`, `git cherry-pick`, `git revert`, `git am`, `git rebase` și `git reset`. La ele Git nu rulează `pre-commit`, iar la `cherry-pick` și `revert` nici `commit-msg`, deci nici mesajul adus așa nu e verificat. Testele le urmăresc în raportul agentului și la review. Pentru celelalte VS Code îmi cere aprobarea de fiecare dată (2.1).
+**Ce nu verifică hookurile:** dacă testele sunt verzi și ce ajunge pe un branch altfel decât prin `git commit`: `git merge` (și când face un merge commit), `git pull`, `git cherry-pick`, `git revert`, `git am`, `git rebase` și `git reset`. La ele Git nu rulează `pre-commit`, iar la `cherry-pick` și `revert` nici `commit-msg`, deci nici mesajul adus așa nu e verificat. O parolă ajunsă așa pe branch o găsește `/secrete`, înainte de push. Testele le urmăresc în raportul agentului și la review. Pentru celelalte VS Code îmi cere aprobarea de fiecare dată (2.1).
 
 ### 2.4 Verificare
 
 1. `git --version` arată minimum 2.54. O versiune mai veche ignoră hookurile fără niciun mesaj.
-2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch` și `guard-build`, iar `git config commit-guard.solution` arată calea soluției mele.
-3. Într-o sesiune Copilot nouă, `/` arată cele șapte skills, iar la întrebarea „Ce reguli am pentru commituri?” agentul le știe.
+2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch`, `guard-secrets` și `guard-build`, iar `git config commit-guard.solution` arată calea soluției mele.
+3. Într-o sesiune Copilot nouă, `/` arată cele opt skills, iar la întrebarea „Ce reguli am pentru commituri?” agentul le știe.
 4. După primul commit al agentului, `git log -1 --format=%B` nu conține `Co-authored-by`.
 
 ### 2.5 Folderul personal `.arch/`, cu un folder mai sus de repo
@@ -313,7 +328,8 @@ Nimic nu trece prin conversație. Fiecare pas lasă un fișier în `.arch/<repo>
 4. **Sonnet · Medium**, sesiune nouă, în folderul repo-ului: `/implementeaza <calea planului> branch=<nume>`. Nu aleg **New Worktree**, pentru că sesiunea ar lucra pe alt branch, făcut de Copilot. Agentul comite singur, când toate testele sunt verzi.
 5. Review-ul AI: `/review-loop`, în aceeași sesiune. La un task mecanic sar peste el; unde greșeala costă mult aleg `fable` (secțiunea 4).
 6. Review-ul final pe diff și testarea finală le fac eu, după reparațiile din review-ul AI, pornind de la lista din raportul implementării.
-7. Push și PR: le fac eu.
+7. **Haiku · Medium**, sesiune nouă: `/secrete`, după ultima reparație, a agentului sau a mea. Caută parole și chei în fiecare commit, pentru că la push pleacă tot istoricul, nu doar diff-ul final.
+8. Push și PR: le fac eu.
 
 La review, în loc de `main` pun baza branchului. A doua comandă arată fișierele de teste existente care au fost modificate, redenumite sau șterse; pentru fiecare trebuie să fie un motiv în raport.
 
@@ -412,6 +428,27 @@ branch=feature/PROJ-1234-reducere baza=develop
 - Pentru schimbări critice (securitate, migrări de date, bani, concurență): `fable` în loc de Opus.
 - Merge și cu un model OpenAI, ca review-ul să vină de la alt furnizor decât implementarea: `gpt-6.2-sol` cere exact versiunea aceea, `gpt-sol` pe cea mai nouă din familie. Fără model în comandă rămâne `opus`, chiar dacă sesiunea rulează pe GPT.
 - Review-ul automat pe PR-uri: modelul îl alege GitHub; dacă adminul permite, effort **Balanced**, nu Lite.
+
+### `/secrete`: Haiku · Medium
+
+```
+/secrete
+```
+
+```
+/secrete baza=release/2.3
+```
+
+- Îl rulez chiar înainte de push. O parolă adăugată într-un commit și ștearsă în altul nu apare în diff-ul final, dar ajunge pe server odată cu istoricul. De aceea caută în fiecare commit al branchului, apoi în ce nu e comis încă: în stage, pe disc și în fișierele noi.
+- Doar citește și raportează. Pentru fiecare problemă îmi spune fișierul și linia, commitul, dacă mai e în ultima versiune și dacă a ajuns pe server. Cum schimb valoarea și cum curăț istoricul hotărăsc eu.
+- **Dacă a ajuns pe server, schimb valoarea.** Curățarea istoricului nu e de ajuns: între timp a putut s-o copieze cineva. Dacă e doar la mine, o scot din istoric și rulez `/secrete` din nou.
+- Valorile nu ajung la agent, nici în chat, nici în jurnalul sesiunii: comanda afișează doar numele (`Password`, `ApiKey`) și locul. Valoarea apare numai când se vede că nu e un secret: o variabilă (`${DB_PASSWORD}`), un cuvânt banal (`changeme`, `test123`) sau, la un token ori o cheie, cel mult 15 litere fără cifre.
+- Alege singur baza dintre `develop`, `main` și `master`; pentru alta (`release/…`) o scriu.
+- Nu ar trebui să ceară nicio aprobare (de verificat, secțiunea 11). Căutarea e o singură comandă, lungă, pe care agentul o copiază din skill.
+- „A ajuns pe server” înseamnă cât știe Git de la ultimul fetch sau push. Commiturile scoase din branch printr-un rebase sau amend nu le mai vede, deși pot fi pe server.
+- **Nu găsește orice.** Recunoaște un nume de secret urmat de o valoare și câteva feluri de chei după început. Îi scapă o valoare fără un nume sugestiv, o parolă cu spații, una sub 4 caractere și, scrisă fără ghilimele ca în YAML, una fără nicio cifră. Fișierele binare, cu tot cu cele în UTF-16, le enumeră ca neverificate, în afară de imagini și fonturi.
+- Hookul `guard-secrets` (2.3) oprește cele mai multe secrete încă de la commit. `/secrete` rămâne pentru ce trece pe lângă el: `git manual`, merge, cherry-pick, rebase și commiturile de dinaintea hookului. În plus, aici rândurile îndoielnice le judecă agentul, nu un script.
+- Tiparele sunt în [tipare.txt](secrete/tipare.txt), același fișier pentru skill și pentru hook. Acolo pot adăuga unul, de exemplu pentru cheile din firma mea; regulile sunt la începutul fișierului. Apoi copiez din nou folderul (2.2).
 
 ### `/pr-review`: sesiunea Sonnet · Medium, cel care face review e implicit Opus · High
 
@@ -522,6 +559,8 @@ git log --oneline 1c47f41..HEAD -- src/payments
 | Agentul nu găsește hărțile | Subfolderul din `.arch/` se numește exact ca folderul repo-ului. În prompturile fără skill dau calea absolută, ex. `D:/work/.arch/billing-api/ARCHITECTURE.md`. |
 | Copilot cere mereu aprobare pentru `.arch/` | Probabil am aprobat fișierul, nu folderul. Aleg varianta pentru folder, separat la citire și la scriere (vezi 2.5). |
 | Harta contrazice codul | `/refresh-harta <fișier>` sau, pentru un subsistem, `/analiza`. |
+| `/secrete` dă eroarea `Cannot find path … tipare.txt` sau orice commit e refuzat cu `tipare.txt' not found` | Folderul `secrete` lipsește din `.copilot\skills` sau nu e întreg. Îl copiez din nou (2.2). |
+| `guard-secrets` refuză ceva ce nu e secret | Într-un test pun o valoare care arată că e inventată (`fake-token`). Altfel comit eu cu `git manual` (2.3). |
 | Consum prea mare | Verific durata sesiunilor, modelul ales și effortul. Vezi secțiunea 9. |
 
 ---
@@ -536,4 +575,6 @@ git log --oneline 1c47f41..HEAD -- src/payments
 - **Dacă `/pr-review` cere aprobare doar pentru `git fetch`**, cum reiese din regulile din codul VS Code 1.151.1.
 - **Dacă un tichet lung, lipit în chat, ajunge întreg la `/pr-review`**, și când devine atașament.
 - **Dacă liniile din raportul `/pr-review` sunt cele de pe pagina PR-ului**, mai ales pe Azure DevOps, unde documentația nu spune clar.
-- **Ce versiune de Git e pe calculatorul de la serviciu** (minimum 2.54 pentru hookuri).
+- **Dacă `/secrete` rulează fără nicio aprobare**, cum reiese din regulile din codul VS Code 1.151.1, și dacă modelul copiază întocmai comanda lungă.
+- **Cât de des refuză greșit `guard-secrets` pe codul meu.** Dacă se întâmplă des, completez cuvintele din `tipare.txt` sau lista de nume din `commit-guard.sh`.
+- **Ce versiune de Git e pe calculatorul de la serviciu** (minimum 2.54 pentru hookuri și 2.41 pentru `/secrete`).

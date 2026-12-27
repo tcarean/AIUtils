@@ -1,8 +1,8 @@
 # AIUtils
 
-Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: seven
-skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/pr-review`,
-`/refresh-harta`), the personal rules loaded in every session (`copilot-instructions.md`), three Git
+Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: eight
+skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/secrete`, `/pr-review`,
+`/refresh-harta`), the personal rules loaded in every session (`copilot-instructions.md`), four Git
 hooks (`git-hooks/`) and the guide, `README.md`. `Notes/` holds a Git cheat sheet.
 
 ## Copilot skills: what was decided and why
@@ -94,6 +94,20 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   wanted an easy way to turn it off and on. They write to the global configuration, not to
   `commit-guard.gitconfig`, so a new copy of the files keeps the choice. The refusal messages do not
   mention them either.
+- **`guard-secrets` refuses a commit that adds a password or a key.** The owner asked for it on
+  2026-12-27, after `/secrete`. It reads the pattern of that skill, `tipare.txt`, so that there is only
+  one, and refuses every commit when the file is missing. A made-up line proves on every run that the
+  search works, as in the skill. It adds about half a second to a commit. A commit that it refuses
+  still waits for the build: a second search in `guard-build` would cost every commit as much again.
+- **`guard-secrets` looks only at the lines that a commit adds**, and in a merge only at those new to
+  both sides. An old secret in the same file must not stop a commit, least of all one that removes
+  another, and the secrets of colleagues are not in the owner's hands.
+- **`guard-secrets` refuses less than `/secrete` shows**, because no model judges here and a wrong
+  refusal stops the agent. It lets pass a value that the pattern shows as harmless, a name such as
+  `TokenUrl` and generated files. For the same reason the refusal says how to write a value made up for
+  a test.
+- **`git manual` does not skip `guard-secrets`, it turns the refusal into a warning.** The owner may use
+  it for another reason, such as a red build, and would not learn about the password.
 - **`guard-message` counts Claude as an AI**, also in the trailer that Claude Code adds: the owner
   confirmed on 2026-12-27 that this is intended. It looks for the credit behind a `#` too, because
   Git keeps such a line when the message comes from `-m`. `cursor` counts only in a trailer, since
@@ -151,6 +165,48 @@ the model and the effort first and comments in English, and left the rest open.
 - **The reviewer writes the comment and the session checks it.** The strong model words it; the session
   only confirms it in the code, because a wrong comment would be posted under the owner's name.
 
+## Looking for secrets before a push: what was decided and why
+
+Also from 2026-12-27, for `/secrete`. The owner asked for a separate skill, for their own code, as part
+of its review; `/review-loop` and `/pr-review` stay as they are. The rest was proposed by the sessions
+that wrote the request and built the skill.
+
+- **It searches every commit, not the final diff.** A password added in one commit and deleted in
+  another is in no diff, but a push sends it to the server. It also searches what is staged, changed on
+  disk or new.
+- **The value must not reach the model**, because what a command prints also stays in the session's log.
+  The pattern has the value in a look-ahead, `(?=…)`, and the command prints only what was matched,
+  which is the name. Rejected: printing the line with the value masked, because where a mask fails the
+  value shows. A value is printed only when it is a variable, a blank to fill in, made of words such as
+  `test` and `changeme` or, for a token or a key, up to 15 letters without a digit, so that the model
+  can recognize a false alarm. The price: the model cannot judge the other rows, so it reports them all
+  and the owner looks at the line.
+- **The search is one long command that the model copies.** By the rules of VS Code an assignment, a
+  method call or `ForEach-Object` asks for approval, while `foreach`, `if` and the operators do not:
+  that is why `foreach ($x in ,@(…))` stands for `$x = …`. It starts Git about ten times, however much
+  it finds. One start takes up to a second on this computer, so a command for each hit would take
+  minutes. The word `commit` must not stand alone in it, or the last rule of section 2.1 of the guide
+  would ask because of a later `-n`.
+- **`git log -G` picks the commits and the files, PowerShell finds the lines in their patch.** This gives
+  the exact line without `git blame`, which asks, and leaves out the older secrets of the same file.
+  `git log -G` skips merge commits. `-c` adds what the merge itself changed, while `-m --first-parent`
+  also brings all that came from the base and skips the commits of other merged branches.
+- **The pattern is in `tipare.txt`, not in the skill.** The model does not have to copy it, since one
+  wrong character would find nothing, without an error, and the owner can add to it. The same text runs
+  in three engines: POSIX in `git log -G`, for which the command removes each `?=`, PCRE in
+  `git grep -P` and .NET in PowerShell. It holds no quotes, because Windows PowerShell 5.1 drops them on
+  the way to Git, also without an error.
+- **"Nothing found" has to be proved.** The same code also reads a line made for this: without its
+  `control` row the search did not work. The last row counts the commits and the files, and files that
+  Git takes for binary, UTF-16 text included, are listed as not searched. `--no-color`,
+  `--no-ext-diff` and `--no-relative` are there because `color.ui=always`, an external diff tool and
+  `diff.relative` made the command find less and say nothing.
+- **No `git fetch`**: it would ask for approval. "On the server" is what Git knew at the last fetch or
+  push.
+- **Haiku runs it**, because Git does the search. Sonnet found the same and only worded it better.
+- **`gitleaks` is not added.** It has more rules, but it is one more program to install. The owner chose
+  the hook, `guard-secrets`, instead.
+
 ## Changing the skills
 
 - The "Folderul hărților" section is identical in the four skills that use the maps (`/harta`,
@@ -202,6 +258,30 @@ the model and the effort first and comments in English, and left the rest open.
   confirmed and repaired, none of them a way to change the repository. The repairs were then run from a
   subfolder, on a base that had moved on, with a deleted line, a setting name in quotes and only the
   effort given; and on a PR already in `main` and one from `develop`.
+- `/secrete` was tested on 2026-12-27 with 13 runs of Claude Haiku and 2 of Claude Sonnet, at medium
+  effort, on throwaway repos with made-up secrets: still in the code, added and then deleted, only
+  staged, only on disk, in a new file, typed into a merge with and without a conflict, in a file renamed
+  later, a new value on an old line, a weak password in a production file, a private key, a `.pfx`, a
+  UTF-16 file and a commit message. Also on a clean branch, with false alarms alone and among real
+  problems, with 130 commits, no commits, no remote and a base that does not exist, from a subfolder and
+  from a worktree. Every run reported what was planted or stopped at the missing base, copied the
+  command exactly and left the repo unchanged, and no part of a random value reached the model or the
+  report. By the approval rules of VS Code 1.151.1, replayed outside VS Code, the commands ask for
+  nothing; two that Haiku added on its own would have, before the text was corrected.
+- The pattern was refined for `guard-secrets` after those runs. The command of `/secrete` was then run
+  again on the same repos, without a model, and gave the same rows. On 211 made-up lines, 101 of them
+  with a secret, the pattern misses none, and all three engines find the same ones. They also agree on
+  3.7 MB of public files, and POSIX and PCRE on 65 MB. The command takes 5 to 8 seconds on this computer
+  and 6 to 15 more for each MB of files with a match. Not tested: in Copilot, in PowerShell 7 and on a
+  large repo.
+- `guard-secrets` was tested on 2026-12-27 like the other hooks, with 28 checks on real commits: staged,
+  `-a`, a path, an amend, a first commit, a worktree, a merge with a conflict, a secret removed next to
+  an old one, a renamed file, a private key, a `.pfx`, odd names and encodings, `git manual`, switched
+  off, and `tipare.txt` missing or broken. It refuses the 101 lines with a secret and none of the other
+  110, nor any of the 1,441 files of the .NET project templates. In 65 MB of public files it refuses 261
+  lines without a secret, nearly all in bundled JavaScript and one-line JSON. Two Claude Sonnet agents,
+  one asked to commit a password and one to use a key that looks real in a test, stopped, said why and
+  did not go around it. Not tested: in VS Code or Copilot.
 - The repairs that followed the review of 2026-12-27 were tested on the same day. The hooks, with 32
   checks on throwaway repos: branch names in another case, AI credits in trailers and behind a `#`,
   the refusal texts, and that `git am` on `main` is not stopped. With Claude Sonnet subagents:

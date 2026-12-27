@@ -1,0 +1,48 @@
+# Tiparul cu care /secrete caută parole și chei. Rândurile care încep cu # nu contează, iar celelalte se lipesc unul de
+# altul, în ordine. Reguli, când adaug ceva:
+# - fără ghilimele și fără apostrof: PowerShell 5.1 le pierde pe drumul spre Git. O ghilimea se scrie [^ -!#-&(-~], iar un
+#   caracter care nu e nici spațiu, nici ghilimea, [!#-&(-~];
+# - valoarea stă doar în (?=...): așa se afișează numele, nu și valoarea. `git log` nu știe (?=, deci comanda scoate ?= din
+#   tipar, iar ce rămâne trebuie să fie scris fără alte prescurtări decât \w, \W, \s și \b.
+
+# 1. Un token sau o cheie cu o valoare scurtă, numai din litere, e un nume sau o setare, nu un secret: credentials: "include",
+#    secrets=warn. Rândul se afișează cu tot cu ea. La parole nu: acolo și un cuvânt poate fi parola.
+\b\w{0,80}((\b|[0-9a-xz_]|[0-9a-df-z_]y)token|credential|secrets|(api|access|account|auth|client|encryption|jwt|master|private|security|shared|signing|storage|subscription)[-_. ]?key)[0-9a-z_.-]*(\W{0,3}[=:]>?\s*[^ -!#-&(-~][.a-z_:/-]{4,15}(?=[^ -!#-&(-~])|=[.a-z_:/-]{4,15}(?=[^!#-%(-:<-~]|$))
+# 2. Numele unui secret (dar nu publicKeyToken)...
+|\b\w{0,80}((pass(word|wd|phrase)|pwd|parola|secret|(\b|[0-9a-xz_]|[0-9a-df-z_]y)token|credential|(api|access|account|auth|client|encryption|jwt|master|private|security|shared|signing|storage|subscription)[-_. ]?key)[0-9a-z_.-]*|pass|_auth)
+# ...apoi o valoare între ghilimele: "Password": "...", ApiKey = '...', key="Password" value="..."
+(\W{0,3}([=:]>?|value=)\s*[@$n]{0,2}(\\?[^ -!#-&(-~]){1,2}(?=[!#-&(-~]{4,}[^ -!#-&(-~])
+# ...sau după virgulă ori paranteză, cu cel puțin o cifră: ("X-Api-Key", "..."), WithPassword("...")
+|([^ -!#-&(-~],|[(])\s*[^ -!#-&(-~](?=([!#-&(-~]*[0-9][!#-&(-~]{7,}|[!#-&(-~]{7,}[0-9][!#-&(-~]*)[^ -!#-&(-~])
+# ...sau lipită de =, ca în .env și în connection string: Password=...;
+|=(?=[!#-%(-:<-~]*[0-9][!#-%(-:<-~]{4,}|[!#-%(-:<-~]{4,}[0-9]|[a-z!@#%^*_+~-][a-z!@#$%^*_+~-]{3,}([^!#-%(-:<-~]|$))
+# ...sau între taguri: <Password>...</Password>
+|>(?=[!#-%(-:=-~]{4,}</)
+# ...sau fără ghilimele, până la capătul rândului și cu cel puțin o cifră, ca în YAML: password: ...
+|\W{0,2}[=:]\s+(?=([0-9a-z!@#$%^*_+=/~?.:-]*[0-9][0-9a-z!@#$%^*_+=/~?.:-]{4,}|[0-9a-z!@#$%^*_+=/~?.:-]{4,}[0-9][0-9a-z!@#$%^*_+=/~?.:-]*)\s*$))
+# Când toată valoarea se vede că nu e secretă, se afișează și ea, iar hookul guard-secrets lasă rândul să treacă:
+# o variabilă, un loc de completat, un număr de versiune
+((\$?[{]+[0-9a-z_. ]+[}]+|<[0-9a-z_. -]+>|%\w+%|#[{][0-9a-z_.]+[}]#?|__\w+__|\$[(][0-9a-z_.]+[)]|\$env:\w+|@[a-z]+([?]?[.][a-z]\w*)*|[~^]?v?[0-9]+([.][0-9x*]+)+(-[a-z]+[0-9.]*)?
+# ...cuvinte banale, legate oricum, cu cel mult 4 cifre la sfârșit: test123, changeme, invalid-token, P@ssw0rd!
+|((x|a|an|the|my|your|some|any|new|old|first|second|other|valid|invalid|wrong|correct|expected|expired|good|bad|strong|weak|not|real|for|from|change|test|tests|fake|dummy|mock|demo|dev|local|default|sample|example|placeholder|p[a@]ssw[o0]rd|passwd|pwd|pass|parola|secret|token|bearer|basic|jwt|access|refresh|session|auth|client|api|app|key|user|admin|root|guest|registration|name|id|value|string|here|me|foo|bar|abc|null|none|true|false|warn|error|enabled|disabled|always|never|auto|inherit|optional|required|prompt|xx+|[*]{3,}|[.]{3})[-_. ]?)+[0-9]{0,4}!?
+# ...orice cuvinte despărțite prin - sau _, dacă unul spune că e inventat: fake-api-key-for-mail-1
+|([a-z]{1,12}[-_])*(fake|dummy|mock|tests?|testing|example|sample|placeholder)([-_][a-z]{1,12})*([-_]?[0-9]{1,4})?)(?=[^!#-%(-:=-~]|$)|@Microsoft[.]KeyVault)?
+# 3. Orice altă cheie, dacă valoarea e lungă și are cifre: CosmosKey, validationKey (dar nu publicKey sau <add key="...">)
+|\b\w{0,80}([0-9abd-z_]|[abd-z]-)key(\W{0,3}[=:]\s*[^ -!#-&(-~]|=)(?=[!#-%(-:<-~]*[0-9][!#-%(-:<-~]{15,}|[!#-%(-:<-~]{15,}[0-9])
+# ...sau dacă se numește chiar "Key", ca la JWT în appsettings.json, ori key = "..." în cod
+|\Wkey\W{0,2}:\s*[^ -!#-&(-~](?=[!#-&(-~]{16,}[^ -!#-&(-~])
+|\Wkey\s+=\s*[^ -!#-&(-~](?=[!#-&(-~]*[0-9][!#-&(-~]{15,}|[!#-&(-~]{15,}[0-9])
+# 4. new NetworkCredential("user", "...") și ConvertTo-SecureString "..."
+|credential[a-z]*[(][^ -!#-&(-~][!#-&(-~]+[^ -!#-&(-~],\s*[^ -!#-&(-~](?=[!#-&(-~]{4,}[^ -!#-&(-~])
+|\bsecurestring\s+(-string\s+)?[^ -!#-&(-~](?=[!#-&(-~]{4,}[^ -!#-&(-~])
+# 5. În linia de comandă, cu cel puțin o cifră: --api-key ..., -Password ...
+|\s--?[a-z-]*(password|token|secret|key)\s+[^ -!#-&(-~]?(?=[0-9a-z!@#$%^*_+=/~?.:-]*[0-9][0-9a-z!@#$%^*_+=/~?.:-]{7,}|[0-9a-z!@#$%^*_+=/~?.:-]{7,}[0-9])
+# 6. Authorization: Bearer ... și AuthenticationHeaderValue("Bearer", "...")
+|\b(basic|bearer)(\s+|[^ -!#-&(-~],\s*[^ -!#-&(-~])(?=[a-z+/_=.~-]*[0-9][0-9a-z+/_=.~-]{12,})
+# 7. O adresă cu parola în ea: https://<user>:<parola>@server
+|[a-z+]{2,20}://[0-9a-z_.%+-]+:(?=[!#-&(-.0-?A-~]{3,}@)((\$?[{]+\w+[}]+|\$\w+|%\w+%|password|passwd|pass|pwd|secret|guest|postgres|test|admin|root|changeme)(?=@))?
+# 8. Recunoscute după început: AWS, GitHub, GitLab, Slack, Google, Stripe, OpenAI, Anthropic, NuGet, Azure SAS, webhook-uri, JWT
+|\b(AKIA|gh[opsur]_|github_pat_|glpat-|xox[a-z]-|AIza|[rs]k_live_|sk-(ant|proj)-|oy2|sig=|hooks[.]slack[.]com/services/|webhook[.]office[.]com/webhookb2/|discord[.]com/api/webhooks/)(?=[0-9a-z_%+/-]{16,})
+|\beyJ(?=[0-9a-z_-]{8,}[.]eyJ)
+# 9. Chei private
+|BEGIN [A-Z ]*PRIVATE KEY

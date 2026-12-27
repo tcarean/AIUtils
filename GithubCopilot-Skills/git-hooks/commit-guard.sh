@@ -3,6 +3,7 @@
 # They live in the owner's global git configuration, so no repository and no colleague has them.
 #
 #   commit-guard.sh branch           refuses a commit on main, master, develop or release/*
+#   commit-guard.sh secrets          refuses a commit that adds a password or a key
 #   commit-guard.sh build            refuses a commit when the solution does not build
 #   commit-guard.sh message <file>   refuses a message over 140 characters or one that credits an
 #                                    AI as author
@@ -12,7 +13,7 @@
 # written, so that an agent does not learn it from there. The guide (README.md) says how.
 # This file must keep LF line endings.
 
-# --- Setup, shared by the three checks -----------------------------------------------------------
+# --- Setup, shared by the four checks ------------------------------------------------------------
 
 # Count characters, not bytes, whatever program started git.
 LC_ALL=C.UTF-8
@@ -47,6 +48,84 @@ case "$check" in
   branch)
     if on_protected_branch; then
       refuse "no commits on '$branch'. Switch to the task's branch."
+    fi
+    ;;
+
+  # --- guard-secrets: no passwords and no keys ---------------------------------------------------
+  secrets)
+    # The owner's own commit, by hand, is only warned about what would stop another one.
+    stop() {
+      [ "$(git config commit-guard.secrets)" = warn ] || refuse "$1"
+      echo "commit-guard: $1 (Committed all the same.)" >&2
+      exit 0
+    }
+
+    # 1. Read the pattern of the /secrete skill, so that both look for the same things. Without it
+    #    nothing can be checked, so the commit stops.
+    patterns="${USERPROFILE:-$HOME}/.copilot/skills/secrete/tipare.txt"
+    [ -f "$patterns" ] || stop "'$patterns' not found; it comes with the /secrete skill."
+    pattern="$(awk '!/^#/ { sub(/\r$/, ""); printf "%s", $0 }' "$patterns")"
+
+    # 2. The endings of a name that is not the name of a secret itself.
+    other='url|uri|endpoint|path|file|header|name|field|type|id|length|lifetime|expir[a-z]*|issuer'
+    other="$other|audience|scope|provider|scheme|method|mode|policy|ref|label|text|title|message|format"
+    other="$other|version|size|count|limit|ttl|timeout|minutes|seconds|hours|days|askpass"
+
+    # 3. A way to list the staged lines that add a secret, compared with commit $1 or, without it,
+    #    with HEAD: the file, the line and the name of the secret. The value is never printed: the
+    #    pattern has it in a look-ahead, which grep -o leaves out. It is not written to a file either.
+    list_secrets() {
+      git diff --cached --no-color --no-ext-diff --no-relative --default-prefix --unified=0 \
+        ${1:+"$1"} |
+        LC_ALL=C awk '
+          # Inside a hunk: put the file and the number before each added line.
+          added > 0 && /^\+/ { print "\001" file ":" line++ "\002" substr($0, 2); added--; next }
+          deleted > 0 && /^-/ { deleted--; next }
+          # Between hunks: note the file, then the line where the hunk starts and its size.
+          /^\+\+\+ / { file = $0; gsub(/^\+\+\+ "?(b\/)?|"?\t?$/, "", file); next }
+          /^@@ / {
+            split($2, old, ","); deleted = (2 in old) ? old[2] : 1
+            split($3, new, ","); added = (2 in new) ? new[2] : 1
+            line = substr(new[1], 2)
+          }
+          # A binary file made to hold keys.
+          /^Binary files .*\.(pfx|p12|jks|keystore|kdbx)"? differ$/ {
+            sub(/^Binary files .* and "?(b\/)?/, ""); sub(/"? differ$/, "")
+            print "\003" $0 ": a file that holds keys"
+          }
+          # A made-up line, last: if it does not come out below, the search did not work.
+          END { print "\001control\002Password=%CONTROL%" }' |
+        LC_ALL=C grep -aoiP "^\x01[^\x02]*\x02|^\x03.*|$pattern" |
+        LC_ALL=C awk -v other="$other" '
+          /^\001/ { place = substr($0, 2, length($0) - 2); next }
+          /^\003/ { print "  " substr($0, 2); next }
+          place == "control" { worked = 1; next }
+          # Leave out generated files, whose code looks like "token=...". /secrete still lists them.
+          place ~ /\.(min\.js|map):[0-9]+$/ { next }
+          # Leave out a value that the pattern shows because it is harmless: a variable, "changeme".
+          /[=:>(,].*([[:alnum:]_}%)*.!#-]|<[^<>]*>)$/ { next }
+          # Leave out a name that says the value is something else, such as TokenUrl or max_tokens.
+          tolower($0) ~ "^[^=:>(,]*(" other ")s?[^[:alnum:]=:>(,]*(value)?[=:>(,]" { next }
+          /^(max|min|num|total|used|input|output|prompt|completion)[A-Za-z_ -]*tokens/ { next }
+          { print "  " place ": " $0 }
+          END { exit !worked }'
+    }
+
+    # 4. List them. In a merge, keep only the lines that are new for the other side too: the rest
+    #    are the work of others, already committed.
+    broken="the search for secrets did not work, so nothing was checked."
+    found="$(list_secrets)" || stop "$broken"
+    if [ -n "$found" ] && git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
+      theirs="$(list_secrets MERGE_HEAD)" || stop "$broken"
+      found="$(printf '%s\n' "$found" | grep -Fx -e "$theirs")"
+    fi
+
+    # 5. Say what to do with each kind of value, so that an agent does not look for a way around.
+    if [ -n "$found" ]; then
+      echo "commit-guard: this looks like a password or a key:" >&2
+      printf '%s\n' "$found" | head -n 20 >&2
+      echo "commit-guard: made up for a test? Use a value that shows it, such as \"fake-token\"." >&2
+      stop "real? Take it out and read it from the environment or from user secrets."
     fi
     ;;
 
