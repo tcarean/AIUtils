@@ -2,14 +2,27 @@
 # Needs git 2.54 or later; an older git ignores the [hook] sections without a word.
 # They run beside a repository's own hooks, not instead of them.
 
+# The solution that guard-build builds: CHANGE THIS PATH to the real one.
+# Write it with / and not with \, which git reads as an escape: most paths then make every git
+# command fail with "bad config line", and some are read as another path.
+[commit-guard]
+	solution = C:/src/mysolutions.sln
+
 [hook "guard-branch"]
 	event = pre-commit
 	command = sh \"${USERPROFILE:-$HOME}/.copilot/git-hooks/commit-guard.sh\" branch
+
+[hook "guard-build"]
+	event = pre-commit
+	command = sh \"${USERPROFILE:-$HOME}/.copilot/git-hooks/commit-guard.sh\" build
 
 [hook "guard-message"]
 	event = commit-msg
 	command = sh \"${USERPROFILE:-$HOME}/.copilot/git-hooks/commit-guard.sh\" message
 
 [alias]
-	# The owner's own commit, without the two checks above; the repository's hooks still run.
-	manual = -c hook.guard-branch.enabled=false -c hook.guard-message.enabled=false commit
+	# The owner's own commit, without the three checks above; the repository's hooks still run.
+	manual = -c hook.guard-branch.enabled=false -c hook.guard-build.enabled=false -c hook.guard-message.enabled=false commit
+	# Switch guard-build in every repository; a repository's own hook.guard-build.enabled wins.
+	build-check-off = config --global hook.guard-build.enabled false
+	build-check-on = config --global hook.guard-build.enabled true

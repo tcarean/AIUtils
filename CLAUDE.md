@@ -47,10 +47,16 @@ why each step has its model. This file keeps the reasons that the skills themsel
 
 Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeStarterKit`.
 
-- **The owner reviews every diff and tests by hand.** So the kit's rules were taken (test first, no
-  test edited to pass, commit only on green) and its procedures were not (`/wrap-up`, the Stop hook,
-  requirements and ADRs in the repo, XML comments everywhere): they cost paid turns, or files the
-  team did not ask for. For the same reason AI review is an exception, not a step of every task.
+- **The owner does the final review of every diff and the final testing by hand.** So the kit's rules
+  were taken (test first, no test edited to pass, commit only on green) and its procedures were not
+  (`/wrap-up`, the Stop hook, requirements and ADRs in the repo, XML comments everywhere): they cost
+  paid turns, or files the team did not ask for.
+- **AI review comes before the owner's, and the task decides how much**: none for a mechanical task,
+  `medium 1` for a small one, the default (Opus, high, two rounds) for a usual one, `fable 3` where a
+  mistake is costly. The owner first wanted it only as an exception and changed that. The reviewer is a
+  strong model because it reads little, a missed bug costs more than a round, and a false alarm is paid
+  for again when the session checks it. Anthropic's docs suggest medium as Opus's starting point, so
+  high is a choice for review, not a rule: the guide says when to go down to medium.
 - **The rules are in `copilot-instructions.md`, the steps in the skills.** The rules must also hold
   for a plain prompt with no skill. They are loaded in every session, so they stay short, and in
   English, which takes fewer tokens. `/implementeaza` and `/review-loop` point to them by their title
@@ -65,8 +71,21 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   approve it, and the refusal messages do not mention it, so that an agent does not learn it there.
 - **Only `pre-commit` and `commit-msg`.** A `reference-transaction` hook would also stop a reset or a
   merge on `main`, but Git calls it 7 times for one commit and 75 times for a rebase of 3 commits: on
-  the owner's computer a commit went from 0.5 s to 2-3 s. The two hooks add about 0.4 s. VS Code's
-  approval prompts cover the rest.
+  the owner's computer a commit went from 0.5 s to 2-3 s. The branch and message checks add about
+  0.4 s. VS Code's approval prompts cover the rest.
+- **`guard-build` refuses a commit when the solution does not build**, as the owner asked. The path is
+  `commit-guard.solution`, in `commit-guard.gitconfig`, so that a repo can override it with
+  `git config`. The default, `C:/src/mysolutions.sln`, is a placeholder the owner chose; a missing file
+  refuses the commit, so that a path nobody changed does not pass for a green build. A solution in
+  another repo is skipped with a note. In a worktree the path is mapped to the worktree's own copy.
+- **`guard-build` checks the branch again.** Git runs every `pre-commit` hook even after one has
+  refused, so without that check a refused commit on `main` would still wait for a build.
+- **`git build-check-off` and `git build-check-on`** switch `guard-build` everywhere: the owner
+  wanted an easy way to turn it off and on. They write to the global configuration, not to
+  `commit-guard.gitconfig`, so a new copy of the files keeps the choice. The refusal messages do not
+  mention them either.
+- **Tests stay out of the hooks**: the rules already ask the agent to run them before a commit, and the
+  owner asked only for the build.
 - **`chat.agentHost.copilot.includeCoAuthoredBy` is the co-author switch in VS Code**, `true` by
   default (seen in the code of version 1.151.1). While it is on, the system prompt in `events.jsonl`
   has a `<git_commit_trailer>` section that asks for the trailer.
@@ -100,6 +119,10 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   session.
 - The commands of sections 2.2 and 2.3 of the guide were run on the same day on a temporary profile
   with a space in its name, with Git 2.55 and Windows PowerShell 5.1.
+- `guard-build` was tested the same way with .NET SDK 11 and a solution of two projects: green, red,
+  the default path, `main` with and without `guard-branch`, a worktree, a solution in another repo and
+  in no repo, `dotnet` missing, and switched off. Not tested: in VS Code or Copilot, and on a large
+  solution, whose build may outlast the time the agent's terminal waits for a commit.
 - Not tested in Copilot: the rules, the settings of section 2.1, `/analiza`, `/planifica`,
   `/implementeaza` and `/review-loop` (above all, whether the `task` tool starts the reviewer on the
   model and effort asked for). Not tested at all: an approval saved for the whole folder, and whether

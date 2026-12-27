@@ -13,11 +13,11 @@ Ghid personal pentru lucrul cu GitHub Copilot (VS Code, harness Copilot) cu buge
 | Planificare task | `/planifica <cerință>` | Opus | High | nouă |
 | Implementare | `/implementeaza <plan> branch=<nume>` | Sonnet | Medium (default) | nouă |
 | Taskuri mecanice | prompt direct | Haiku | Low | nouă |
-| Review și testare manuală | eu, pe diff | – | – | – |
-| Review AI, doar unde greșeala costă mult (securitate, migrări, bani, concurență) | `/review-loop`, eventual cu `fable` | cel care face review: Opus sau Fable | High | cea de implementare |
+| Review AI, la orice task cu logică în el | `/review-loop` | cel care face review: Opus; Fable unde greșeala costă mult | High | cea de implementare |
+| Review-ul final și testarea finală | eu, pe diff | – | – | – |
 | Actualizare hartă | `/refresh-harta [fișier]` | Sonnet | Medium | nouă |
 
-**Principiu:** modelul scump face partea scurtă și cu impact mare (planul). Modelul ieftin face partea lungă, care consumă mulți tokeni (implementarea). Review-ul și testarea manuală le fac eu, la fiecare task.
+**Principiu:** modelul scump face părțile scurte și cu impact mare (planul și review-ul AI). Modelul ieftin face partea lungă, care consumă mulți tokeni (implementarea). Review-ul final și testarea finală le fac eu, la fiecare task; review-ul AI vine înaintea lor și nu le înlocuiește.
 
 **Regulile de lucru ale agentului** (teste înaintea codului, commit doar pe verde, doar pe branchul ales de mine, mesaje scurte, fără AI ca autor) sunt în [copilot-instructions.md](copilot-instructions.md) și se aplică în orice sesiune, și fără skill.
 
@@ -72,7 +72,7 @@ Copy-Item -Force git-hooks\* "$dst\git-hooks"
 Copy-Item -Force copilot-instructions.md $dst
 ```
 
-- Comenzile suprascriu versiunile vechi, deci le rulez din nou după orice schimbare din folderul ăsta. Dacă am deja reguli proprii într-un `copilot-instructions.md` din `.copilot`, le mut întâi în cel de aici.
+- Comenzile suprascriu versiunile vechi, deci le rulez din nou după orice schimbare din folderul ăsta. Suprascriu și calea soluției, pe care o pun la loc ca în 2.3. Dacă am deja reguli proprii într-un `copilot-instructions.md` din `.copilot`, le mut întâi în cel de aici.
 - Numele folderului unui skill trebuie să fie identic cu câmpul `name` din `SKILL.md`.
 - Toate skill-urile au `disable-model-invocation: true`: se încarcă doar când le chem cu `/`, deci nu consumă tokeni altfel.
 - Un skill nu își alege modelul. **Modelul și effortul le aleg din model picker înainte de comandă.** Hint-ul din chat (`… · Sonnet, medium`) îmi amintește ce să aleg. În tot ghidul, un nume fără versiune înseamnă cea mai nouă versiune din model picker. Excepție: `/review-loop` cere singur modelul pentru subagentul care face review.
@@ -83,16 +83,46 @@ Copy-Item -Force copilot-instructions.md $dst
 
 De la versiunea [2.54](https://github.blog/open-source/git/highlights-from-git-2-54/), Git poate ține hookuri în configurația personală (`.gitconfig`). Ea nu ajunge niciodată într-un push, deci colegii nu le au. Hookurile repo-ului rulează mai departe, pe lângă ale mele.
 
-| Hook | Ce refuză |
-|---|---|
-| `pre-commit` | un commit pe `main`, `master`, `develop` sau `release/*` |
-| `commit-msg` | un mesaj peste 140 de caractere sau care trece un AI ca autor |
+| Hook | Când rulează | Ce refuză |
+|---|---|---|
+| `guard-branch` | `pre-commit` | un commit pe `main`, `master`, `develop` sau `release/*` |
+| `guard-build` | `pre-commit` | un commit când soluția nu compilează (`dotnet build`) |
+| `guard-message` | `commit-msg` | un mesaj peste 140 de caractere sau care trece un AI ca autor |
 
 **Activare**, pentru toate repo-urile dintr-un folder. În loc de `D:/work/` pun folderul meu, scris cu `/`, inclusiv la sfârșit:
 
 ```powershell
 git config --global --add "includeIf.gitdir/i:D:/work/.path" "$env:USERPROFILE\.copilot\git-hooks\commit-guard.gitconfig"
 ```
+
+**Calea soluției, de schimbat imediat după activare.** Implicit e `C:/src/mysolutions.sln`. Cât timp fișierul de la calea configurată nu există, orice commit e refuzat cu `solution … not found`. Deschid fișierul instalat:
+
+```powershell
+notepad "$env:USERPROFILE\.copilot\git-hooks\commit-guard.gitconfig"
+```
+
+și pun calea reală în linia `solution`:
+
+```ini
+[commit-guard]
+	solution = D:/work/billing-api/src/Billing.sln
+```
+
+- **Scriu calea cu `/`, nu cu `\`.** Cu `\`, de obicei orice comandă Git din repo-urile alese dă eroarea `bad config line`, iar uneori Git citește altă cale, fără eroare (`\t` devine tab).
+- O nouă copiere din 2.2 readuce calea implicită, deci o schimb din nou.
+- Pentru un repo cu altă soluție rulez comanda de mai jos în folderul lui. Are prioritate față de fișier, rămâne și după o nouă copiere și nu ajunge în push. O cale relativă pornește din rădăcina repo-ului.
+
+```powershell
+git config commit-guard.solution "src/Portal.sln"
+```
+
+Ce compilează `guard-build`:
+
+- Dacă soluția din configurație e în alt repo decât cel în care comit, nu compilează nimic, lasă commitul să treacă și scrie `build not checked`. O soluție care nu e în niciun repo (de exemplu una din folderul de deasupra lor) se compilează la orice commit.
+- Într-un worktree compilează soluția din worktree, nu pe cea din checkout-ul principal.
+- Compilează fișierele de pe disc, nu doar ce e în commit. Dacă uit să adaug un fișier nou, buildul e verde la mine și roșu la colegi.
+- Fiecare commit durează cât un `dotnet build`.
+- Dacă soluția mea se compilează doar cu MSBuild din Visual Studio (proiecte vechi .NET Framework), înlocuiesc `dotnet build` în `commit-guard.sh`.
 
 Hookurile verifică orice commit din folderul ăla, și pe ale mele: Git nu poate ști sigur dacă a comis agentul sau eu.
 
@@ -102,15 +132,34 @@ Hookurile verifică orice commit din folderul ăla, și pe ale mele: Git nu poat
 git manual -m "Mesajul meu"
 ```
 
-`git manual` vine odată cu hookurile și e un `git commit` obișnuit, cu toate opțiunile lui. Sare doar peste cele două verificări ale mele; hookurile repo-ului rulează. Dacă îl încearcă agentul, VS Code îmi cere aprobarea, pentru că nu e în lista din 2.1. Alte variante:
+`git manual` vine odată cu hookurile și e un `git commit` obișnuit, cu toate opțiunile lui. Sare doar peste cele trei verificări ale mele; hookurile repo-ului rulează. Dacă îl încearcă agentul, VS Code îmi cere aprobarea, pentru că nu e în lista din 2.1. Alte variante:
 
 - `git commit --no-verify` sare peste toate hookurile, și peste ale repo-ului.
 - Din interfața VS Code: pun `"git.allowNoVerifyCommit": true` în setări, apoi `Ctrl+Shift+P` > **Git: Commit (No Verify)**. Sare tot peste toate.
 
-**Oprire** într-un singur repo, din folderul lui:
+**Oprirea și pornirea verificării de build**, peste tot, dintr-un repo din folderul ales:
+
+```powershell
+git build-check-off
+```
+
+```powershell
+git build-check-on
+```
+
+- Celelalte două verificări rămân active. Setarea se păstrează și după o nouă copiere din 2.2.
+- `git hook list pre-commit` arată `disabled` lângă `guard-build` cât timp e oprit.
+- Doar pentru un commit: `git -c hook.guard-build.enabled=false commit -m "Mesajul meu"`.
+- Un repo în care am setat `hook.guard-build.enabled` (mai jos) nu ține cont de scurtături. Ca să le urmeze din nou: `git config --unset hook.guard-build.enabled`, din folderul lui.
+
+**Oprire** într-un singur repo, din folderul lui, separat pentru fiecare hook (cu `true` în loc de `false` îl pornesc la loc):
 
 ```powershell
 git config hook.guard-branch.enabled false
+```
+
+```powershell
+git config hook.guard-build.enabled false
 ```
 
 ```powershell
@@ -128,7 +177,7 @@ git config --global --unset-all "includeIf.gitdir/i:D:/work/.path"
 ### 2.4 Verificare
 
 1. `git --version` arată minimum 2.54. O versiune mai veche ignoră hookurile fără niciun mesaj.
-2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch`.
+2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch` și `guard-build`, iar `git config commit-guard.solution` arată calea soluției mele.
 3. Într-o sesiune Copilot nouă, `/` arată cele șase skills, iar la întrebarea „Ce reguli am pentru commituri?” agentul le știe.
 4. După primul commit al agentului, `git log -1 --format=%B` nu conține `Co-authored-by`.
 
@@ -188,7 +237,7 @@ Apoi șterg linia `.arch/` din `.git/info/exclude` (sau din `.gitignore`, dacă 
   - Sonnet 5.6: $2 / $0.10 / $2.50 / $10
   - Haiku 5.5 (context > 100K): $0.50 / $0.05 / $0.625 / $2.50
 - Alegerea modelului reduce costul de cel mult ~2×. Restul economiei vine din **volum**: context mic și sesiuni scurte.
-- O rundă de review pe diff e ieftină în valoare absolută (~$0.50–1 cu Opus), deci când o fac nu merită un model mai slab. Rundele se adună însă, cu tot cu reparațiile, de aceea review-ul AI nu e un pas la fiecare task.
+- O rundă de review pe diff e ieftină în valoare absolută (~$0.50–1 cu Opus), deci nu merită un model mai slab. Rundele se adună însă, cu tot cu reparațiile, de aceea la taskurile mecanice sar peste review-ul AI (secțiunea 4).
 
 ---
 
@@ -215,6 +264,23 @@ Patru întrebări:
 - High: planificare, review, debugging cu cauză neclară, decizii de arhitectură.
 - xhigh / max: rar; nu din reflex după un eșec. Întâi verific dacă agentului i-a lipsit context.
 
+### Ce agent face review-ul
+
+**Unul puternic, cu effort High**, pornit de la zero, nu cel care a scris codul.
+
+| Taskul | Comanda | Cine face review |
+|---|---|---|
+| mecanic (redenumiri, texte, configurări) | – | doar eu, la review-ul final |
+| cu logică, dar mic și fără risc | `/review-loop medium 1` | Opus · Medium, o rundă |
+| obișnuit | `/review-loop` | Opus · High, cel mult două runde |
+| unde greșeala costă mult (securitate, migrări, bani, concurență) | `/review-loop fable 3` | Fable · High, cel mult trei runde |
+
+- **De ce puternic:** să găsești un bug subtil în cod care pare corect e, de obicei, mai greu decât să scrii codul după un plan. Review-ul citește puțin (diff-ul și ce e în jurul lui), deci diferența de preț e mică.
+- **De ce nu unul slab:** scapă tocmai bugurile pe care le-aș scăpa și eu. În plus, fiecare alarmă falsă o plătesc: sesiunea de implementare o verifică în cod.
+- **De ce High:** pentru Opus, Anthropic recomandă Medium ca punct de plecare și mai mult acolo unde câștigul merită costul ([documentația](https://platform.claude.com/docs/en/build-with-claude/effort)). La review merită, pentru că un bug scăpat costă mai mult decât runda. La Fable, High e chiar punctul de plecare recomandat.
+- **De ce nu xhigh sau max:** costă mai mult, iar câștigul nu e sigur. La Fable, aceeași documentație spune că cea mai mare parte a câștigului e deja la High. Pentru un review mai bun schimb modelul (`fable`), nu effortul.
+- E o recomandare de pornire, nu o măsurătoare pe codul meu. După vreo 10 taskuri mă uit în rapoarte: dacă aproape toate problemele sunt respinse sau `low`, trec taskurile obișnuite pe `medium`; dacă găsesc eu buguri la review-ul final, folosesc `fable` mai des.
+
 ---
 
 ## 5. Fluxul de lucru
@@ -233,8 +299,8 @@ Patru întrebări:
 2. Citesc planul și îl corectez dacă e nevoie, mai ales criteriile, deciziile și testele existente pe care agentul are voie să le modifice.
 3. Aleg numele branchului: îl creez eu sau îl dau în comandă, ca să-l creeze agentul.
 4. **Sonnet · Medium**, sesiune nouă, în folderul repo-ului: `/implementeaza <calea planului> branch=<nume>`. Nu aleg **New Worktree**, pentru că sesiunea ar lucra pe alt branch, făcut de Copilot. Agentul comite singur, când toate testele sunt verzi.
-5. Doar unde greșeala costă mult: `/review-loop`, în aceeași sesiune.
-6. Review-ul meu pe diff și testarea manuală, pornind de la lista din raportul agentului.
+5. Review-ul AI: `/review-loop`, în aceeași sesiune. La un task mecanic sar peste el; unde greșeala costă mult aleg `fable` (secțiunea 4).
+6. Review-ul final pe diff și testarea finală le fac eu, după reparațiile din review-ul AI, pornind de la lista din raportul implementării.
 7. Push și PR: le fac eu.
 
 La review, în loc de `main` pun baza branchului. A doua comandă arată fișierele de teste existente care au fost modificate sau șterse; pentru fiecare trebuie să fie un motiv în raport.
@@ -397,7 +463,7 @@ git log --oneline 1c47f41..HEAD -- src/payments
 2. **Compactez conversația** (`/compact`) când o sesiune s-a lungit și vreau s-o continui.
 3. **Exclud fișierele inutile** din indexare și căutare: `files.exclude` / `search.exclude` pentru build output, logs, lockfiles, fișiere generate.
 4. **Nu explorez tot repo-ul pentru fiecare task.** Pornesc de la `.arch/`.
-5. **Review-ul AI doar unde greșeala costă mult.** În rest verific eu diff-ul.
+5. **Review-ul AI pe măsura taskului** (secțiunea 4): deloc la cele mecanice, o rundă la cele mici, `fable` doar unde greșeala costă mult.
 6. **Urmăresc dashboardul de consum** zilnic în prima săptămână. Dacă depășesc ~$25 pe zi lucrătoare, nu-mi ajunge bugetul pe lună (la ~$500/lună).
 
 ---
@@ -410,6 +476,9 @@ git log --oneline 1c47f41..HEAD -- src/payments
 | Agentul nu știe regulile de lucru | `copilot-instructions.md` e direct în `%USERPROFILE%\.copilot\`, nu în `skills`. Sesiunea a fost pornită după copiere. |
 | Commiturile au încă `Co-authored-by: Copilot` | Setarea din 2.1 e în **User** settings, iar sesiunea a fost pornită după schimbare. |
 | Un commit e refuzat cu `commit-guard: …` | Mesajul spune regula. Pentru un commit de mână: `git manual` (2.3). |
+| Commit refuzat cu `solution … not found` | Calea din `commit-guard.gitconfig` (2.3). După o nouă copiere din 2.2 e iar cea implicită. |
+| Orice comandă Git dă `bad config line` | Calea soluției e scrisă cu `\` în `commit-guard.gitconfig`. O scriu cu `/`. |
+| `the build is red`, dar în Visual Studio compilează | Rulez `dotnet build <soluția>` în terminal. Cauze obișnuite: aplicația rulează și ține fișierele din `bin` blocate, sau proiectul are nevoie de MSBuild din Visual Studio (2.3). |
 | Hookurile nu rulează sau `git manual` nu există | Versiunea de Git (minimum 2.54) și folderul din comanda de activare: `git hook list pre-commit` trebuie să arate `guard-branch`. |
 | Agentul nu găsește hărțile | Subfolderul din `.arch/` se numește exact ca folderul repo-ului. În prompturile fără skill dau calea absolută, ex. `D:/work/.arch/billing-api/ARCHITECTURE.md`. |
 | Copilot cere mereu aprobare pentru `.arch/` | Probabil am aprobat fișierul, nu folderul. Aleg varianta pentru folder, separat la citire și la scriere (vezi 2.5). |
