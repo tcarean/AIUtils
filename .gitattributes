@@ -1,2 +1,5 @@
 # sh fails on CRLF line endings, whatever core.autocrlf says on the machine.
 *.sh text eol=lf
+
+# An exact copy of files from ~/.claude: Git must not change their line endings.
+Claude-Skills/** -text

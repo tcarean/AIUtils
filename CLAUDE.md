@@ -3,7 +3,8 @@
 Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: eight
 skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/secrete`, `/pr-review`,
 `/refresh-harta`), the personal rules loaded in every session (`copilot-instructions.md`), five Git
-hooks (`git-hooks/`) and the guide, `README.md`. `Notes/` holds a Git cheat sheet.
+hooks (`git-hooks/`) and the guide, `README.md`. `Claude-Skills/` holds a copy of the owner's global
+Claude Code skills, rules and scripts, kept in sync by hooks. `Notes/` holds a Git cheat sheet.
 
 ## Copilot skills: what was decided and why
 
@@ -342,3 +343,35 @@ that wrote the request and built the skill.
   commit but does not count for the 140 characters.
 - Known limit, left as it is: for an area map, `/refresh-harta` runs git only on the paths in the
   header, so a file moved elsewhere shows up as deleted and the skill does not say to look for it.
+
+## Global Claude skills and rules: what was decided and why
+
+From 2026-12-29, for `Claude-Skills/`. The owner asked to have their global Claude Code skills and rules in
+this repo, in sync from then on, to follow the changes and not lose them with the computer. How to do it was
+left open. The guide, `Claude-Skills/README.md`, says how it works and how to set up a new computer.
+
+- **Edit only the originals, in `~/.claude`.** Everything in `Claude-Skills/` except its `README.md` is a
+  copy that the next run overwrites. The hooks see only the Edit and Write tools: after a change made from a
+  shell, run the script as the guide says, or the copy waits until a session starts.
+- **Hooks keep it in sync, not a rule for the model**, which a session could forget and every session would
+  pay for. They are in the global `settings.json`, because a skill can be changed from any project. An edit
+  in `~/.claude` waits about 0.7 s for them; the start of a session does not wait.
+- **Copies, not links.** With links, a checkout of an older commit here would change the rules of every
+  session, and on Windows a link to a file needs administrator rights.
+- **The script runs from `~/.claude/scripts/`**, not from this repo, so that a pull or another branch cannot
+  change what runs in every session.
+- **The hooks commit nothing.** The owner reviews every diff, and a commit from the background could land in
+  the middle of other work. They tell the session what they copied, so that the owner hears of it.
+- **The rules are here as `global-CLAUDE.md`.** Claude Code also loads the `CLAUDE.md` of a folder whose files
+  it reads, so a session that works here would get the same rules twice.
+- **`scripts/` is copied too**, although the owner named only skills and rules: a global rule and
+  `/squash-merge` rely on `clean-worktrees.ps1`.
+- **Not copied**: `skills/synced/`, which Claude Code downloads from the claude.ai account, and
+  `settings.json`, which can come to hold keys. That is why the guide has the text of the hooks.
+- **`.gitattributes` keeps Git from changing the line endings of the copy**: with `core.autocrlf` a restored
+  file would not be the original, and the copy would seem changed after a checkout.
+- Tested on 2026-12-29: the script by its own tests, which also catch four versions broken on purpose; the
+  hooks in Claude Code 2.1.358, with a skill created, edited and deleted; the guide's steps for a new
+  computer, on a fresh clone and a temporary profile, where every file came back byte for byte. Not tested:
+  that the message of the session start hook, which runs in the background, reaches the session, as the
+  documentation says.
