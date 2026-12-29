@@ -21,7 +21,7 @@ Ghid personal pentru lucrul cu GitHub Copilot (VS Code, harness Copilot) cu buge
 
 **Principiu:** modelul scump face părțile scurte și cu impact mare (planul și review-ul AI). Modelul ieftin face partea lungă, care consumă mulți tokeni (implementarea). Review-ul final și testarea finală le fac eu, la fiecare task; review-ul AI vine înaintea lor și nu le înlocuiește.
 
-**Regulile de lucru ale agentului** (teste înaintea codului, commit doar pe verde, doar pe branchul ales de mine, mesaje scurte, fără AI ca autor) sunt în [copilot-instructions.md](copilot-instructions.md) și se aplică în orice sesiune, și fără skill.
+**Regulile de lucru ale agentului** (teste înaintea codului, commit doar pe verde, doar pe branchul ales de mine, mesaje scurte, fără AI ca autor, cod și commituri în engleză) sunt în [copilot-instructions.md](copilot-instructions.md) și se aplică în orice sesiune, și fără skill.
 
 ---
 
@@ -93,6 +93,7 @@ De la versiunea [2.54](https://github.blog/open-source/git/highlights-from-git-2
 |---|---|---|
 | `guard-branch` | `pre-commit` | un commit pe `main`, `master`, `develop` sau `release/*` |
 | `guard-secrets` | `pre-commit` | un commit care adaugă o parolă sau o cheie |
+| `guard-language` | `pre-commit` și `commit-msg` | un comentariu nou sau un mesaj cu litere românești (`ă`, `â`, `î`, `ș`, `ț`) |
 | `guard-build` | `pre-commit` | un commit când soluția nu compilează (`dotnet build`) |
 | `guard-message` | `commit-msg` | un mesaj peste 140 de caractere sau care trece un AI ca autor |
 
@@ -140,6 +141,13 @@ Ce refuză `guard-secrets`:
 - Are nevoie de `tipare.txt`, din folderul skill-ului `secrete` (2.2). Fără el refuză orice commit.
 - Adaugă cam o jumătate de secundă la fiecare commit.
 
+Ce refuză `guard-language`:
+
+- Caută literele `ă`, `â`, `î`, `ș` și `ț` în mesajul commitului și în comentariile pe care le adaugă, în fișierele obișnuite de cod și de configurare: C#, JavaScript, Razor, SQL, XML, YAML, PowerShell și altele. Arată fișierul și linia.
+- Nu prinde româna scrisă fără diacritice și nici numele testelor, ale fișierelor sau ale branchurilor. Pe acelea le văd la review.
+- Lasă să treacă textele din cod (`"Prețul nu poate fi negativ."`), documentele și comentariile vechi, și când sunt mutate. La fel un text pus între ghilimele într-un comentariu sau în mesaj.
+- Refuză și un nume de persoană scris cu diacritice într-un comentariu. Îl scriu fără ele sau comit eu, cu `git manual` (mai jos).
+
 Hookurile verifică orice commit din folderul ăla, și pe ale mele: Git nu poate ști sigur dacă a comis agentul sau eu.
 
 **Commit de mână, fără verificările mele:**
@@ -179,6 +187,10 @@ git config hook.guard-secrets.enabled false
 ```
 
 ```powershell
+git config hook.guard-language.enabled false
+```
+
+```powershell
 git config hook.guard-build.enabled false
 ```
 
@@ -197,7 +209,7 @@ git config --global --unset-all "includeIf.gitdir/i:D:/work/.path"
 ### 2.4 Verificare
 
 1. `git --version` arată minimum 2.54. O versiune mai veche ignoră hookurile fără niciun mesaj.
-2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch`, `guard-secrets` și `guard-build`, iar `git config commit-guard.solution` arată calea soluției mele.
+2. Într-un repo din folderul ales, `git hook list pre-commit` arată `guard-branch`, `guard-secrets`, `guard-language` și `guard-build`, iar `git config commit-guard.solution` arată calea soluției mele.
 3. Într-o sesiune Copilot nouă, `/` arată cele opt skills, iar la întrebarea „Ce reguli am pentru commituri?” agentul le știe.
 4. După primul commit al agentului, `git log -1 --format=%B` nu conține `Co-authored-by`.
 
@@ -392,6 +404,7 @@ branch=feature/PROJ-1234-reducere baza=develop
 
 - Lipesc textul cerinței, nu doar linkul: agentul probabil nu are acces la tracker.
 - `branch=` și `baza=` sunt opționale; le pot da și la `/implementeaza`.
+- Planul e scris în engleză, ca harta. Un text pe care îl văd utilizatorii rămâne ca în cerință doar dacă l-am dat cuvânt cu cuvânt; altfel e în limba celorlalte texte din aplicație.
 
 ### `/implementeaza`: Sonnet · Medium
 
@@ -561,6 +574,7 @@ git log --oneline 1c47f41..HEAD -- src/payments
 | Harta contrazice codul | `/refresh-harta <fișier>` sau, pentru un subsistem, `/analiza`. |
 | `/secrete` dă eroarea `Cannot find path … tipare.txt` sau orice commit e refuzat cu `tipare.txt' not found` | Folderul `secrete` lipsește din `.copilot\skills` sau nu e întreg. Îl copiez din nou (2.2). |
 | `guard-secrets` refuză ceva ce nu e secret | Într-un test pun o valoare care arată că e inventată (`fake-token`). Altfel comit eu cu `git manual` (2.3). |
+| `guard-language` refuză ceva ce nu e în română | E un nume sau un cuvânt străin cu `â` ori `î`. Îl pun între ghilimele (`"…"`) sau comit eu cu `git manual` (2.3). |
 | Consum prea mare | Verific durata sesiunilor, modelul ales și effortul. Vezi secțiunea 9. |
 
 ---

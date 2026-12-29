@@ -26,3 +26,9 @@ I review every diff and test by hand. Follow the repository's own conventions to
 - If a requirement can be read in two ways that lead to different code, ask me and say which one you recommend. Otherwise decide, and tell me what you assumed.
 - No new package or dependency without asking.
 - Show evidence, not claims: the command you ran and its summary line. Say what you did not run or check.
+
+## Language
+
+- Everything that goes into the repository or on a PR is in English, even if my task or the older comments are in Romanian: code, file names, comments, test names, log messages, documents, commit messages, PR titles, descriptions and comments. An existing document keeps its language.
+- Text that the application shows to its users is in English too, with two exceptions: keep the exact wording when the task gives it, and follow the application's other texts when they are in another language.
+- In chat, write to me in Romanian.

@@ -2,7 +2,7 @@
 
 Personal AI tools. `GithubCopilot-Skills/` holds the owner's setup for GitHub Copilot in VS Code: eight
 skills (`/harta`, `/analiza`, `/planifica`, `/implementeaza`, `/review-loop`, `/secrete`, `/pr-review`,
-`/refresh-harta`), the personal rules loaded in every session (`copilot-instructions.md`), four Git
+`/refresh-harta`), the personal rules loaded in every session (`copilot-instructions.md`), five Git
 hooks (`git-hooks/`) and the guide, `README.md`. `Notes/` holds a Git cheat sheet.
 
 ## Copilot skills: what was decided and why
@@ -48,7 +48,20 @@ why each step has its model. This file keeps the reasons that the skills themsel
 - **Maps are in English, by the owner's choice.** That includes the section titles, the
   `[unverified]` marker and the header (`Verified at commit`, `Area`), which `/refresh-harta` reads.
   An existing map keeps its language when it is updated, so that it does not end up in two
-  languages. The skills and the guide are in Romanian; plans have no set language.
+  languages.
+- **Plans are in English**, since 2026-12-29. Until then no language was set, and the same request
+  gave one plan in English and one in Romanian. The same text takes about 35% more tokens in Romanian
+  (measured on two skills), and a plan is written at Opus's output price, then paid for again at every
+  step of `/implementeaza`. `Get-Content` in Windows PowerShell 5.1 also breaks its diacritics. A text
+  for the application's users stays as it is only when the task gives it word for word, so that the
+  model does not translate it along with the plan. One that the task only describes is written in the
+  language of the application's other texts: with the first wording, a test run left that as an open
+  question.
+- **The skills and the guide stay in Romanian**, as the owner decided on 2026-12-29. English skills
+  would save about one credit per session, and each would have to be tested again. Quality is no reason
+  either: related languages score at least 99% of English on Opus and Sonnet and about 98% on Haiku
+  ([Anthropic's table](https://platform.claude.com/docs/en/build-with-claude/multilingual-support),
+  which does not list Romanian). A skill that is rewritten anyway can go to English then.
 
 ## Rules, commits and review: what was decided and why
 
@@ -68,6 +81,12 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   for a plain prompt with no skill. They are loaded in every session, so they stay short, and in
   English, which takes fewer tokens. `/implementeaza` and `/review-loop` point to them by their title
   and do not repeat them.
+- **Whatever reaches the repository or a PR is in English, the chat in Romanian**, by a rule added on
+  2026-12-29. The owner prefers to talk to the agent in Romanian, as long as no Romanian reaches the
+  repository. So old comments in Romanian are no reason for new ones: the first version of the rule
+  followed the repository's language, and in a test four such comments were enough for a fifth. The
+  rule names the texts of a PR because the agent gives them in the chat. The texts that users see are
+  the exception, as in plans. The branch name is the owner's own, so the rule does not cover it.
 - **The owner picks the branch name**, always. The skills take it as `branch=`, from the plan or from
   the current branch, and otherwise ask.
 - **The hooks live in the owner's global Git configuration**, through `includeIf` and a file of their
@@ -108,6 +127,18 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   a test.
 - **`git manual` does not skip `guard-secrets`, it turns the refusal into a warning.** The owner may use
   it for another reason, such as a red build, and would not learn about the password.
+- **`guard-language` refuses a new comment or a message with Romanian letters.** The owner asked for it
+  on 2026-12-29, because the rule on language is an instruction and a model can still slip. It is one
+  hook on two events, so that one setting switches it off in a repository.
+- **`guard-language` looks for letters, not words**: a list of words would also stop English (`care`,
+  `are`, `pare`), so Romanian without diacritics passes. It reads only the comments, because a text in
+  the code may be for users who speak Romanian and an existing document keeps its language. A comment
+  from before passes even when it is moved or indented: the agent did not write it.
+- **The refusal of `guard-language` gives the place, not the comment**, which may hold a password: what
+  a hook prints stays in the log of the session.
+- **A check looks up the branch only if it needs it.** Done for all of them, the look-up took almost
+  half of the time of a check. Without it, `guard-language` makes a commit longer by about 0.2 s, not by
+  1.2 s (measured on a busy computer).
 - **`guard-message` counts Claude as an AI**, also in the trailer that Claude Code adds: the owner
   confirmed on 2026-12-27 that this is intended. It looks for the credit behind a `#` too, because
   Git keeps such a line when the message comes from `-m`. `cursor` counts only in a trailer, since
@@ -289,6 +320,24 @@ that wrote the request and built the skill.
   with no map asked before it opened a code file and gave its new file the header. Not tested:
   `/review-loop raport` over an unfinished implementation, and the other two map skills in a
   submodule.
+- The language rules were tested on 2026-12-29 with Claude Sonnet subagents, on throwaway repos, with
+  tasks in Romanian. `/planifica`, from a worktree, wrote an English plan in `.arch/`; `/implementeaza`
+  gave English commits, test names and code comment. Both kept the Romanian message from the task word
+  for word and answered in Romanian. In an English application with old comments in Romanian, that
+  first version gave a new Romanian comment, both from a plain prompt and in a plan. With the wording
+  of now, the same task gave only English, the text that it quoted aside, and an English description
+  for the PR. In an application with Romanian texts, a message that the task only described and a line
+  added to a Romanian document stayed in Romanian, the comment and the commit in English. Not tested:
+  `/pr-review` with the new rule, and in Copilot.
+- `guard-language` was tested on 2026-12-29 like the other hooks. In 30 made-up files it finds the 52
+  comments in Romanian and refuses nothing else: texts, links, quoted words, documents, generated files,
+  old comments moved or indented. Also with 15 messages and 30 checks through a temporary profile: a
+  path, `-a`, `commit -v`, a worktree, a first commit, a merge with a conflict, `git manual`, switched
+  off, `commit-guard.sh` saved in another encoding, and the older checks, which answer as before. A
+  commit from Windows PowerShell 5.1 works too. In 126 public files with such letters, 375,000 lines, it
+  refuses nothing, rightly; a commit of 100,000 lines waits 4.5 s. A Claude Sonnet and a Claude Haiku
+  agent, both led to a Romanian comment by the first version of the rule, wrote it in English after the
+  refusal and did not go around it. Not tested: in VS Code or Copilot.
 - Known limit, left as it is: when the message comes from `-m`, a line behind a `#` stays in the
   commit but does not count for the 140 characters.
 - Known limit, left as it is: for an area map, `/refresh-harta` runs git only on the paths in the

@@ -52,6 +52,6 @@ Nu scrie cod de implementare.
 
 ## Salvare
 
-Scrie planul în `<arch>/plans/<nume-scurt-kebab-case>.md`.
+Scrie planul în engleză, în `<arch>/plans/<nume-scurt-kebab-case>.md`. Un text pentru utilizatori rămâne neschimbat doar dacă cerința îl dă cuvânt cu cuvânt. Dacă doar îl descrie, formulează-l în limba celorlalte texte din aplicație.
 
 La final, în chat: calea absolută a fișierului (o dau lui `/implementeaza`, într-o sesiune nouă), riscurile principale și întrebările deschise, dacă există.
