@@ -338,7 +338,7 @@ Nimic nu trece prin conversație. Fiecare pas lasă un fișier în `.arch/<repo>
 2. Citesc planul și îl corectez dacă e nevoie, mai ales criteriile, deciziile și testele existente pe care agentul are voie să le modifice.
 3. Aleg numele branchului: îl creez eu sau îl dau în comandă, ca să-l creeze agentul.
 4. **Sonnet · Medium**, sesiune nouă, în folderul repo-ului: `/implementeaza <calea planului> branch=<nume>`. Nu aleg **New Worktree**, pentru că sesiunea ar lucra pe alt branch, făcut de Copilot. Agentul comite singur, când toate testele sunt verzi.
-5. Review-ul AI: `/review-loop`, în aceeași sesiune. La un task mecanic sar peste el; unde greșeala costă mult aleg `fable` (secțiunea 4).
+5. Review-ul AI: `/review-loop`, în aceeași sesiune. La un task mecanic sar peste el; unde greșeala costă mult aleg `fable` (secțiunea 4). Dacă la final rămân buguri amânate, hotărăsc ce facem cu ele.
 6. Review-ul final pe diff și testarea finală le fac eu, după reparațiile din review-ul AI, pornind de la lista din raportul implementării.
 7. **Haiku · Medium**, sesiune nouă: `/secrete`, după ultima reparație, a agentului sau a mea. Caută parole și chei în fiecare commit, pentru că la push pleacă tot istoricul, nu doar diff-ul final.
 8. Push și PR: le fac eu.
@@ -437,6 +437,10 @@ branch=feature/PROJ-1234-reducere baza=develop
 
 - Îl chem în sesiunea de implementare. Review-ul îl face un subagent nou, care primește **doar** diff-ul și planul, nu istoricul conversației. Așa rămâne independent. Sesiunea verifică ce a găsit, repară și comite.
 - Implicit face cel mult două runde: una pe tot diff-ul, una pe reparații. Un număr în comandă schimbă limita.
+- **Repară tot ce e ușor de reparat, și problemele `low`**, apoi mai cere o rundă de review, cât permite limita. Face și o reparație grea, când bugul contează pentru utilizatori sau când codul devine mai curat. Amână doar ce ar face codul mai urât și mult mai greu de întreținut pentru un bug care contează prea puțin, și merge mai departe cu restul. Un `if` în plus nu e un motiv, iar pe cele `critical` și `high` nu le amână niciodată din cauza asta. La final îmi explică fiecare bug amânat: când apare, ce înseamnă dacă rămâne, ce variante sunt (rămâne așa, îl repară sau simplificăm ceva) și pe care o recomandă.
+- **Nu schimbă singur regulile aplicației.** Dacă orice reparație ar schimba ce trebuie să facă aplicația, de exemplu o regulă din documentație, mi-o propune la final, oricât de grav ar fi bugul. Unde nu scrie nicăieri ce trebuie să se întâmple, alege el și îmi spune ce a presupus.
+- Răspund scurt, de exemplu `1c, 3b`. Repară ce am ales și mai cere un review pe reparațiile astea, chiar dacă s-a atins limita de runde. În tabel, runda aceea are rândul ei, cu bold.
+- Testul care reproduce un bug poate lipsi doar când ar trebui să măsoare ceva greu de măsurat: timpi reali, stări interne, un caz extrem de greu de reprodus. Dacă e nevoie, agentul face codul de producție mai testabil. Bugul e reparat oricum, iar raportul spune ce teste lipsesc, de ce și cum a verificat reparația. În restul sesiunilor regula rămâne: întâi testul.
 - Cu `raport` face o singură rundă și nu modifică nimic.
 - Pentru schimbări critice (securitate, migrări de date, bani, concurență): `fable` în loc de Opus.
 - Merge și cu un model OpenAI, ca review-ul să vină de la alt furnizor decât implementarea: `gpt-6.2-sol` cere exact versiunea aceea, `gpt-sol` pe cea mai nouă din familie. Fără model în comandă rămâne `opus`, chiar dacă sesiunea rulează pe GPT.

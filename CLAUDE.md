@@ -154,6 +154,32 @@ Also from 2026-12-27. The ideas come from the owner's AI-only kit, `ClaudeCodeSt
   save credits, takes the plan as input and has a report-only mode (`raport`). It names the model and
   the effort outright, because Copilot's system prompt tells the agent to leave them unset unless the
   user asks for them.
+- **`/review-loop` defers a bug that is not worth its fix**, as the owner asked on 2026-12-30, in both
+  versions: the agent should settle as much as it can alone, but not make the code a mess for cases that
+  may never come up. Both must be true: a bug that hardly matters to those who use the application, and a
+  fix that would make the code uglier and much harder to maintain. How hard the fix is does not count: the
+  owner wants a hard one made when the bug matters, and also when it leaves the code cleaner. So the text
+  does not name the risk of a fix as a reason, since a first version did and a large clean-up could have
+  been skipped for it. `critical` and `high` never qualify. The agent does not ask during the loop. The
+  owner decides at the end, from options with letters, and what they choose gets one more review, even
+  over the limit of rounds.
+- **A fix that changes what the application is meant to do is proposed at the end, not made**, whatever the
+  severity, as the owner agreed on the same day. In a test the agent had weakened the lock of an account,
+  so that a clean-up of the memory could work, and had changed the README to match. Where nothing says
+  what should happen, the agent chooses and reports what it assumed, or it would ask about every empty
+  list.
+- **An easy fix is never skipped, not even for a `low` finding, and it gets its review too.** The owner
+  decided it on the same day, against a first version that stopped when only `low` ones were left and did
+  not fix them with one more `if`: one `if` is not complicated code. Only fixes of comments and documents
+  end the loop without another round.
+- **In `/review-loop` the test that reproduces a bug may be left out**, also as the owner asked on
+  2026-12-30, but only when the test itself would have to measure something hard to measure: real timings,
+  internal states, a case extremely hard to reproduce. Production code changed to be testable and clean
+  scaffolding are normal, says the owner, or nothing would be tested; a first version named both as reasons
+  to leave a test out. The exception is in the skill, not in `copilot-instructions.md`, so that it does not
+  reach `/implementeaza` or a plain prompt.
+- **The next reviewer is told what was deferred and which tests were left out.** Otherwise it reports them
+  again, and the session pays to check them in every round.
 
 ## Reviewing a colleague's PR: what was decided and why
 
@@ -339,6 +365,23 @@ that wrote the request and built the skill.
   refuses nothing, rightly; a commit of 100,000 lines waits 4.5 s. A Claude Sonnet and a Claude Haiku
   agent, both led to a Romanian comment by the first version of the rule, wrote it in English after the
   refusal and did not go around it. Not tested: in VS Code or Copilot.
+- What `/review-loop` defers and which tests it leaves out were tested on 2026-12-30 with 17 runs, Claude
+  Sonnet both as the session and as the reviewer, on throwaway repos in Python and C#: eight of the Claude
+  Code version, nine of the Copilot one, the first of them from a worktree. After the answer `1b` each
+  version did one more round, over the limit, with its own bold row; no reviewer reported again what it
+  was told. A rare way to lose money, hard to repair, was repaired in all three runs that had it. With only
+  `low` findings, the Copilot version fixed them and had the fixes reviewed. The Claude Code version
+  rewrote four functions that gave wrong dates, with the standard calendar, instead of patching each. The
+  Copilot one deferred an e-mail that a restart may send twice, because marking it before the send would
+  lose it, and also a rare bug whose fix changes a contract with code outside the repo, a reason that the
+  rule does not name. In C#, both versions gave a class a `TimeProvider`, to test its lock of 15 minutes,
+  and left out only tests of thread order, of internal state or of speed. There one run repaired a slow
+  growth of memory with a clean-up that needed a patch in each of the next two rounds. After the rule on
+  later rounds was made concrete, a run on the same code deferred that bug. The last four runs, two of each
+  version, were on the final text, with a split bill whose parts did not add up. Where a fix could keep the
+  written rules, they made it and named the assumption about who pays the rest; where none could, they left
+  the bug, `high` or `critical`, and proposed the options. Not tested: in Copilot itself, a fix taken out
+  because of a later round, and an extra round when the loop had stopped before the limit.
 - Known limit, left as it is: when the message comes from `-m`, a line behind a `#` stays in the
   commit but does not count for the 140 characters.
 - Known limit, left as it is: for an area map, `/refresh-harta` runs git only on the paths in the

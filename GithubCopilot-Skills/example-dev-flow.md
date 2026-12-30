@@ -49,6 +49,8 @@ Branchul și baza le ia din plan. Scrie testele, apoi codul, comite pe branch ș
 /review-loop opus high 4
 ```
 
+Bugurile mărunte, la care reparația ar face codul mult mai urât, mi le arată la final, cu variante și o recomandare. Răspund de exemplu `1c, 3b`: ce am ales repară și mai trece printr-un review.
+
 ### 4. Review-ul meu și testarea manuală
 
 ```powershell
