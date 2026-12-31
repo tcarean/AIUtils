@@ -387,6 +387,41 @@ that wrote the request and built the skill.
 - Known limit, left as it is: for an area map, `/refresh-harta` runs git only on the paths in the
   header, so a file moved elsewhere shows up as deleted and the skill does not say to look for it.
 
+## Fixing bugs from a review's list: what was decided and why
+
+From 2026-12-31, for `/fix-bugs`, a skill only for Claude Code. The owner asked for it: it takes the first
+open bugs from a file with the results of a review, 5 unless the command says how many, fixes them as
+`/review-loop` does and marks them in the file. What does not fit those rules is explained and left for the
+owner to decide. The rest was chosen by the session that wrote it.
+
+- **The rules about what to fix, what to defer and which test to leave out are copied from `/review-loop`**,
+  with the severity scale and the options with letters: change them in both. A shared file would cost
+  another read in each of the two.
+- **It starts no review of its fixes.** The owner asked for the way of fixing, not for the rounds, and wants
+  to stop before a first review. The report says that `/review-loop` does it.
+- **A finding that is rejected or deferred counts too**, so that the number given says how much a session
+  takes on.
+- **Each finding is marked as soon as it is settled**, because a session may stop midway. A deferred one is
+  marked as well, and so is one that the owner chose to leave: otherwise the next agent would take it up, or
+  ask about it, again.
+- **The marks are also input.** They show that a finding is about something that an earlier fix added, and
+  then the question is whether that fix was worth it, as in the later rounds of `/review-loop`. It is a step
+  of its own: as one sentence among the rules, a test run passed over it and patched the old fix twice.
+- **A list that Git tracks is marked in the worktree of the fixes**, not in the main checkout, so that the
+  marks reach the branch together with the fixes. The price: until the merge, an agent that starts from
+  `main` sees those findings as open.
+- Tested on 2026-12-31 with six runs of Claude Sonnet and one answer with options, on throwaway repos in
+  Python. The first three runs were on the text from before the step about earlier fixes. Lists: numbered
+  sections in English, a table in Romanian with other names for the severities, and one pasted in the
+  command. The runs took only as many findings as asked, in order, passed over the marked ones, saw which
+  were fixed already, marked a second finding that the same fix settled, and changed nothing else in the
+  list. They deferred a split bill (`high`) whose every fix changes a rule in the README, and a report that
+  a crash may send twice. After `5b, 4a` both marks changed, and a new session did not bring them up again.
+  With the step about earlier fixes, a run took out the protection against a double click that the button
+  already prevents, said so in the report and left that bug to the owner; where the double click was a
+  serious bug, the run kept the protection and repaired it. Not tested: a finding rejected as not a
+  bug, a decision given in a later session, C#, and a long list.
+
 ## Global Claude skills and rules: what was decided and why
 
 From 2026-12-29, for `Claude-Skills/`. The owner asked to have their global Claude Code skills and rules in
